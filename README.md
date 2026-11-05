@@ -70,23 +70,23 @@ Every account uses the password `demo1234`. The login page lists them and fills 
 | Garage | garage@rivedroite.example | Atelier Rive Droite (garage-02) | BP-0004 |
 | Sorting centre | sorting@revolt.example | ReVolt Sorting Centre (sorting-01) | BP-0005 to BP-0012, plus what is sent to it |
 | Sorting centre | sorting@circulo.example | Circulo Tri Nord (sorting-02) | what is sent to it |
-| Client | client1@example.com | | owns BP-0001 |
-| Client | client2@example.com | | owns BP-0004 |
+| Client | client1@example.com | | owns BP-0001, BP-0013, BP-0014, BP-0017, BP-0019 |
+| Client | client2@example.com | | owns BP-0004, BP-0015, BP-0016, BP-0018, BP-0020 |
 
 ## Demo batteries (In service)
 
-`data/demo_batteries.csv` adds BP-0013 to BP-0020, all Original and in service at a garage, each owned by its own client account (`client3@example.com` to `client10@example.com`, password `demo1234`). The file is separate from the workbook export, so `scripts/prepare_dataset.py` never overwrites it. If the battery goes through the whole flow with no module defect seen at inspection, the engine gives:
+`data/demo_batteries.csv` adds BP-0013 to BP-0020, all Original and in service at a garage. The four at garage-01 belong to client1, the four at garage-02 to client2, so each of the two client accounts owns five batteries. The file is separate from the workbook export, so `scripts/prepare_dataset.py` never overwrites it. If the battery goes through the whole flow with no module defect seen at inspection, the engine gives:
 
 | Battery | Model | Garage | Client | SOCE | Profile | Expected outcome |
 |---|---|---|---|---|---|---|
-| BP-0013 | EV-75 NMC811 | garage-01 | client3 | 81% | module 2 above the limit | Remanufacture via MD-005 (S about 71) |
-| BP-0014 | EV-60 LFP | garage-01 | client4 | 90% | healthy, young | Reuse via MD-003 (S about 88) |
-| BP-0015 | EV-75 NMC811 | garage-02 | client5 | 73% | aged evenly | Repurpose via MD-001 (S about 56) |
-| BP-0016 | LMT-0.5 NMC622 | garage-02 | client6 | 79% | e-bike pack | Reuse via MD-002 (S about 63) |
-| BP-0017 | EV-75 NMC811 | garage-01 | client7 | 61% | 3 faulty modules, warranty expired | Recycle, no matching demand |
-| BP-0018 | EV-60 LFP | garage-02 | client8 | 66% | many cycles, hot | Repurpose via MD-004 (S about 50) |
-| BP-0019 | EV-75 NMC811 | garage-01 | client9 | 87% | accident reported (#93) | Reuse via MD-003 (S about 71); mark a module Severe at inspection and it becomes Recycle |
-| BP-0020 | LMT-0.5 NMC622 | garage-02 | client10 | 64% | worn, many events | Repurpose via MD-004, S about 33, just above the threshold of 30: a Minor defect at inspection can push it to Recycle |
+| BP-0013 | EV-75 NMC811 | garage-01 | client1 | 81% | module 2 above the limit | Remanufacture via MD-005 (S about 71) |
+| BP-0014 | EV-60 LFP | garage-01 | client1 | 90% | healthy, young | Reuse via MD-003 (S about 88) |
+| BP-0015 | EV-75 NMC811 | garage-02 | client2 | 73% | aged evenly | Repurpose via MD-001 (S about 56) |
+| BP-0016 | LMT-0.5 NMC622 | garage-02 | client2 | 79% | e-bike pack | Reuse via MD-002 (S about 63) |
+| BP-0017 | EV-75 NMC811 | garage-01 | client1 | 61% | 3 faulty modules, warranty expired | Recycle, no matching demand |
+| BP-0018 | EV-60 LFP | garage-02 | client2 | 66% | many cycles, hot | Repurpose via MD-004 (S about 50) |
+| BP-0019 | EV-75 NMC811 | garage-01 | client1 | 87% | accident reported (#93) | Reuse via MD-003 (S about 71); mark a module Severe at inspection and it becomes Recycle |
+| BP-0020 | LMT-0.5 NMC622 | garage-02 | client2 | 64% | worn, many events | Repurpose via MD-004, S about 33, just above the threshold of 30: a Minor defect at inspection can push it to Recycle |
 
 Garage measurements entered during the demo replace the BMS values in the score, so the numbers move with what you type.
 

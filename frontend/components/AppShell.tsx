@@ -12,7 +12,7 @@ import type { Notification, Role } from "@/lib/types";
 const NAV: Record<Role, { href: string; label: string }[]> = {
   owner: [{ href: "/owner", label: "Batteries" }],
   garage: [{ href: "/garage", label: "Workshop" }, { href: "/scan", label: "Scan" }],
-  client: [{ href: "/client", label: "My battery" }],
+  client: [{ href: "/client", label: "My batteries" }],
   sorting: [{ href: "/sorting", label: "Centre" }, { href: "/scan", label: "Scan" },
     { href: "/sorting/criteria", label: "Criteria" }, { href: "/sorting/demand", label: "Market demand" }],
 };

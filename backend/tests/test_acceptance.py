@@ -91,7 +91,7 @@ def test_3_role_scope(client):
 def test_4_client_view(client):
     h = login(client, "client1@example.com")
     mine = client.get("/me/batteries", headers=h).json()
-    assert [b["batteryPassportId"] for b in mine] == ["BP-0001"]
+    assert [b["batteryPassportId"] for b in mine] == ["BP-0001", "BP-0013", "BP-0014", "BP-0017", "BP-0019"]
     assert mine[0]["status"] == "Original" and field(mine[0], "soce") and field(mine[0], "warrantyUntil")
     assert client.get("/batteries/BP-0004/measurements", headers=h).status_code == 403
     assert client.post("/batteries/BP-0001/transfers", headers=h, json={"toOrgId": "sorting-01"}).status_code == 403
@@ -284,13 +284,15 @@ def test_10_missing_voluntary_data(client):
 
 
 def test_11_demo_batteries_in_service(client):
-    """BP-0013 to BP-0020: In service at a garage, each with its own client, ready for the full workflow."""
+    """BP-0013 to BP-0020: In service at a garage, owned by client1 (garage-01) or client2 (garage-02)."""
     o = login(client, "owner@voltara.example")
     rows = {r["batteryPassportId"]: r for r in client.get("/batteries", headers=o).json()}
     demo = [f"BP-{i:04d}" for i in range(13, 21)]
     assert all(rows[b]["status"] == "Original" and rows[b]["stage"] == "IN_SERVICE" for b in demo)
     assert {rows[b]["locationType"] for b in demo} == {"GARAGE"}
-    c7 = login(client, "client7@example.com")
-    assert [b["batteryPassportId"] for b in client.get("/me/batteries", headers=c7).json()] == ["BP-0017"]
+    c2 = login(client, "client2@example.com")
+    assert [b["batteryPassportId"] for b in client.get("/me/batteries", headers=c2).json()] == [
+        "BP-0004", "BP-0015", "BP-0016", "BP-0018", "BP-0020"]
+    assert client.post("/auth/login", json={"email": "client7@example.com", "password": "demo1234"}).status_code == 401
     for b in demo:
         assert client.get(f"/batteries/{b}/verify", headers=o).json()["valid"] is True
