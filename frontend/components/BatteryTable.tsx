@@ -7,7 +7,7 @@ import type { BatteryRow } from "@/lib/types";
 import { Badge, Empty } from "./ui";
 
 const STAGE_TONE: Record<string, "good" | "warn" | "bad" | "cell" | "ink" | "muted"> = {
-  IN_SERVICE: "good", AWAITING_CLIENT: "warn", AWAITING_OWNER: "warn", WASTE: "bad", REMOVED: "bad", IN_TRANSFER: "warn", AT_CENTRE: "cell", DECIDED: "ink",
+  IN_SERVICE: "good", AWAITING_CLIENT: "warn", WASTE: "bad", REMOVED: "bad", IN_TRANSFER: "warn", AT_CENTRE: "cell", DECIDED: "ink",
 };
 
 export function BatteryTable({ rows, columns, empty = "No battery here yet" }: {

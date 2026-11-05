@@ -35,9 +35,7 @@ class BatteryContext:
     @property
     def stage(self) -> str:
         if self.status != "Waste":
-            if self.open_request:
-                return "AWAITING_CLIENT" if self.open_request.get("state") == "AWAITING_CLIENT" else "AWAITING_OWNER"
-            return "IN_SERVICE"
+            return "AWAITING_CLIENT" if self.open_request else "IN_SERVICE"
         if self.decision:
             return "DECIDED"
         if self.location_org_type == "SORTING_CENTRE":
@@ -64,7 +62,7 @@ class BatteryContext:
 
 
 STAGE_LABEL = {
-    "IN_SERVICE": "In service", "AWAITING_CLIENT": "Awaiting client consent", "AWAITING_OWNER": "Awaiting owner approval", "WASTE": "Waste, awaiting removal",
+    "IN_SERVICE": "In service", "AWAITING_CLIENT": "Awaiting client consent", "WASTE": "Waste, awaiting removal",
     "REMOVED": "Removed, awaiting transfer", "IN_TRANSFER": "In transfer", "AT_CENTRE": "At sorting centre",
     "DECIDED": "Decision recorded",
 }
@@ -99,8 +97,8 @@ def load_context(bpid: str) -> BatteryContext:
         "MATCH (r:StatusChangeRequest)-[:FOR]->(:BatteryInstance {batteryPassportId: $b}) RETURN properties(r) AS r", b=bpid)]
     reqs.sort(key=lambda x: x.get("createdAt", ""))
     ctx.last_request = reqs[-1] if reqs else None
-    # a request is pending while the client (NEW-05) or the owner still has to answer
-    ctx.open_request = next((x for x in reqs if x.get("state") in ("AWAITING_CLIENT", "OPEN")), None)
+    # a request is pending while the client still has to answer (NEW-05)
+    ctx.open_request = next((x for x in reqs if x.get("state") == "AWAITING_CLIENT"), None)
     ctx.approved_request = next((x for x in reversed(reqs) if x.get("state") == "APPROVED"), None)
     trs = g.read(
         """

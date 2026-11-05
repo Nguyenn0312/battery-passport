@@ -12,7 +12,7 @@ import type { BatteryRow, Decision, StatusRequest } from "@/lib/types";
 
 export default function OwnerHome() {
   const { data: rows, reload } = useApi<BatteryRow[]>("/batteries", 15000);
-  const { data: reqs } = useApi<StatusRequest[]>("/status-requests?state=OPEN", 15000);
+  const { data: reqs } = useApi<StatusRequest[]>("/status-requests?state=AWAITING_CLIENT", 15000);
   const { data: decisions } = useApi<Decision[]>("/decisions", 30000);
   const { pending, error, run } = useAction();
   const ready = (rows || []).filter((r) => r.stage === "REMOVED");
@@ -39,8 +39,8 @@ export default function OwnerHome() {
 
         <aside className="space-y-5">
           <Panel>
-            <PanelHead title="Waiting for you" hint="Waste requests from garages" />
-            {(reqs || []).length === 0 ? <Empty title="No request waiting" /> : (
+            <PanelHead title="Waiting for the client" hint="Garage diagnoses the car owner has not answered yet" />
+            {(reqs || []).length === 0 ? <Empty title="No question pending" /> : (
               <ul className="divide-y divide-line">
                 {reqs!.map((r) => (
                   <li key={r.requestId}>

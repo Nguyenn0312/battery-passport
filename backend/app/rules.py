@@ -4,8 +4,8 @@
   Original           Declare an accident       Client         battery linked by OWNS
   Original           Record a measurement      Garage         battery at their garage
   Original           Request move to Waste     Garage         at their garage, >= 1 garage measurement, no open request
-  Awaiting client    Consent yes / no (NEW-05) Client         battery linked by OWNS; "no" keeps the battery in service
-  Awaiting approval  Approve / Reject          Passport owner the client said yes (reject needs a reason)
+  Awaiting client    Consent yes / no (NEW-05) Client         battery linked by OWNS; "yes" sets Waste, "no" keeps it in service
+                                                              (no client linked: the garage request sets Waste at once)
   Waste              Confirm removal           Garage         battery at their garage
   Waste, removed     Send to sorting centre    Passport owner target is a sorting centre
   In transfer        Receive                   Sorting centre named on the transfer, status Waste, client consent, hash chain valid
@@ -39,14 +39,6 @@ def _all(*checks: Check) -> Check:
     return run
 
 
-def _owner_turn(c: BatteryContext) -> Optional[str]:
-    if not c.open_request:
-        return "no open request"
-    if c.open_request.get("state") == "AWAITING_CLIENT":
-        return "waiting for the client's consent"
-    return None
-
-
 def _consent_ok(c: BatteryContext) -> bool:
     """NEW-05: a battery that belongs to a client goes to waste only with that client's yes."""
     if not c.client_ids:
@@ -75,8 +67,6 @@ RULES: dict[str, dict] = {
         "check": _all(lambda c, u: None if access.can_edit("client", "NEW-05") else "the access matrix does not let the client edit NEW-05",
                       lambda c, u: None if (c.open_request or {}).get("state") == "AWAITING_CLIENT" else "no question waiting for you"),
     },
-    "approve_request": {"label": "Approve Waste", "roles": ("owner",), "check": lambda c, u: _owner_turn(c)},
-    "reject_request": {"label": "Reject request", "roles": ("owner",), "check": lambda c, u: _owner_turn(c)},
     "confirm_removal": {
         "label": "Confirm safe removal", "roles": ("garage",),
         "check": _all(_status("Waste"), lambda c, u: "removal already confirmed" if c.removed else None),

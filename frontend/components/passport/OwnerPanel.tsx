@@ -6,7 +6,7 @@ import { api, download } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
 import type { PassportView } from "@/lib/types";
-import { Badge, Button, Dialog, ErrorNote, Input, Label, Panel, PanelHead, Select, Textarea } from "../ui";
+import { Badge, Button, Dialog, ErrorNote, Input, Label, Panel, PanelHead, Select } from "../ui";
 
 
 export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: () => void }) {
@@ -15,8 +15,6 @@ export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: (
   const wf = view.workflow;
   const req = wf?.openRequest;
   const { pending, error, run } = useAction();
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [reason, setReason] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const editable = view.editableStatic || [];
   const [editKey, setEditKey] = useState(editable[0]?.key || "");
@@ -26,11 +24,6 @@ export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: (
     view.status === "Waste" ? "/organizations?type=SORTING_CENTRE" : null);
   const [centre, setCentre] = useState("");
 
-  const approve = () => run("approve", async () => { await api(`/status-requests/${req!.requestId}/approve`, { method: "POST" }); onChange(); });
-  const reject = () => run("reject", async () => {
-    await api(`/status-requests/${req!.requestId}/reject`, { method: "POST", json: { reason } });
-    setRejectOpen(false); setReason(""); onChange();
-  });
   const transfer = () => run("transfer", async () => {
     await api(`/batteries/${enc}/transfers`, { method: "POST", json: { toOrgId: centre || centres?.[0]?.orgId } });
     onChange();
@@ -43,29 +36,23 @@ export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: (
 
   return (
     <div className="space-y-5">
-      {req && req.state === "AWAITING_CLIENT" && (
+      {req && (
         <Panel>
-          <PanelHead title={`${req.garageName || "The garage"} reported a fault`} hint={`Waiting for the client's consent (NEW-05) before you can decide. Reported ${fmtDate(req.createdAt)}.`} />
-          <p className="p-5 text-sm">{req.diagnosis}</p>
-        </Panel>
-      )}
-      {req && req.state === "OPEN" && (
-        <Panel className="border-warn">
-          <PanelHead title={`${req.garageName || "The garage"} requests Original to Waste`} hint={`Reported by ${req.requestedByName}, ${fmtDate(req.createdAt)}`} />
-          <div className="space-y-3 p-5 text-sm">
-            <p className="text-[15px]">{req.diagnosis}</p>
+          <PanelHead title={`${req.garageName || "The garage"} reported a fault`}
+            hint={`Waiting for the client's answer (NEW-05). If the client agrees, the status changes to Waste automatically. Reported ${fmtDate(req.createdAt)}.`} />
+          <div className="space-y-2 p-5 text-sm">
+            <p>{req.diagnosis}</p>
             <div className="flex flex-wrap gap-2">
               {(req.faultyModules || []).map((m) => <Badge key={m} tone="bad">Module {m} faulty</Badge>)}
-              {req.clientConsent === "YES" && <Badge tone="good">Client agreed {fmtDate(req.consentAt, false)}</Badge>}
               <Badge tone={req.warrantyCovered ? "good" : "muted"}>{req.warrantyCovered ? `Under warranty until ${req.warrantyUntil}` : "Warranty expired"}</Badge>
-            </div>
-            <p className="text-muted">Compare the garage measurements with the BMS values in the pack view and the history tab before approving.</p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button onClick={approve} busy={pending === "approve"}>Approve Waste</Button>
-              <Button variant="secondary" onClick={() => setRejectOpen(true)}>Reject</Button>
             </div>
           </div>
         </Panel>
+      )}
+      {view.status === "Waste" && wf?.lastRequest?.state === "APPROVED" && !wf?.transfer && (
+        <p className="rounded-lg bg-paper px-4 py-3 text-sm text-muted">
+          Waste since {fmtDate(wf.lastRequest.decidedAt)}, after {wf.lastRequest.clientConsent === "YES" ? "the client's consent" : "the garage diagnosis (no client linked)"}.
+        </p>
       )}
 
       {view.status === "Waste" && transferAct && (
@@ -117,15 +104,6 @@ export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: (
         </div>
       </Panel>
       <ErrorNote>{error}</ErrorNote>
-
-      <Dialog open={rejectOpen} onOpenChange={setRejectOpen} title="Reject the request" description="The status stays Original and the garage receives your reason.">
-        <Label htmlFor="reason">Reason</Label>
-        <Textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Measure module 3 again after a full charge" />
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setRejectOpen(false)}>Cancel</Button>
-          <Button variant="danger" onClick={reject} busy={pending === "reject"} disabled={reason.trim().length < 3}>Reject request</Button>
-        </div>
-      </Dialog>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen} title="Edit static data" description="Stored as a new revision with your name; the original value stays in the passport history.">
         <div className="space-y-3">

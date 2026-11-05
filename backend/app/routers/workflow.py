@@ -125,17 +125,30 @@ class StatusRequestIn(BaseModel):
     faultyModules: list[int] = Field(default_factory=list)
 
 
+def _set_waste(tx, ctx, bpid: str, rid: str, user: CurrentUser, trigger: str) -> None:
+    """Original -> Waste in the same transaction as the event that caused it (no owner approval step)."""
+    tx.run("MATCH (r:StatusChangeRequest {requestId: $r}) SET r.state = 'APPROVED', r.decidedAt = $t, r.decidedBy = $by",
+           r=rid, t=now_iso(), by=trigger)
+    tx.run("MATCH (b:BatteryInstance {batteryPassportId: $b}) SET b.status = 'Waste'", b=bpid)
+    append_event(tx, "STATUS_CHANGED", actor(user),
+                 {"requestId": rid, "fromStatus": "Original", "toStatus": "Waste", "trigger": trigger}, battery=bpid)
+    notify_org(tx, ctx.location_org_id, "STATUS_WASTE", f"{bpid} is now Waste",
+               "Remove the battery safely using the dismantling and safety information.", bpid, f"/p/{bpid}")
+    notify_org(tx, ctx.owner_org_id, "STATUS_WASTE", f"{bpid} is now Waste",
+               f"Changed after {trigger}. Send it to a sorting centre once the garage confirms the removal.",
+               bpid, f"/p/{bpid}")
+
+
 @router.post("/batteries/{bpid}/status-requests")
 def request_waste(bpid: str, body: StatusRequestIn, user: CurrentUser = Depends(require_role("garage"))):
+    """Garage diagnosis. With a linked client the client decides (NEW-05); without one the status changes at once."""
     ctx = load_context(bpid)
     enforce(ctx, user, "request_waste")
     raw = load_raw(bpid)
     warranty = raw["dd"].get("warranty")
     covered = bool(warranty) and str(warranty) >= date.today().isoformat()[:7]
-    # NEW-05: when the battery belongs to a client, the client answers before the owner sees the request
-    first = "AWAITING_CLIENT" if ctx.client_ids else "OPEN"
     req = clean({"requestId": _short("SCR"), "batteryPassportId": bpid, "fromStatus": "Original", "toStatus": "Waste",
-                 "state": first, "diagnosis": body.diagnosis, "faultyModules": body.faultyModules or None,
+                 "state": "AWAITING_CLIENT", "diagnosis": body.diagnosis, "faultyModules": body.faultyModules or None,
                  "warrantyUntil": warranty, "warrantyCovered": covered, "createdAt": now_iso(),
                  "requestedBy": user.userId, "requestedByName": user.displayName, "garageName": user.orgName})
 
@@ -145,17 +158,16 @@ def request_waste(bpid: str, body: StatusRequestIn, user: CurrentUser = Depends(
                b=bpid, u=user.userId, p=req)
         append_event(tx, "STATUS_CHANGE_REQUESTED", actor(user),
                      {"requestId": req["requestId"], "fromStatus": "Original", "requestedStatus": "Waste",
-                      "faultyModules": body.faultyModules, "waitingFor": "client" if ctx.client_ids else "owner"},
+                      "faultyModules": body.faultyModules, "waitingFor": "client" if ctx.client_ids else "nobody"},
                      battery=bpid)
         if ctx.client_ids:
             notify_users(tx, ctx.client_ids, "CONSENT_REQUEST", f"{user.orgName} asks: put your battery {bpid} to waste?",
                          f"{body.diagnosis} Warranty: {'covered until ' + str(warranty) if covered else 'expired'}. "
                          "Answer yes or no on the battery page.", bpid, f"/p/{bpid}")
         else:
-            notify_org(tx, ctx.owner_org_id, "STATUS_REQUEST", f"{user.orgName} requests Waste for {bpid}",
-                       f"{body.diagnosis} (no client linked to this battery)", bpid, f"/p/{bpid}")
+            _set_waste(tx, ctx, bpid, req["requestId"], user, "the garage diagnosis (no client linked)")
     get_graph().write(work)
-    return req
+    return _request(req["requestId"])
 
 
 @router.get("/status-requests")
@@ -185,7 +197,7 @@ class ConsentIn(BaseModel):
 
 @router.post("/status-requests/{rid}/consent")
 def client_consent(rid: str, body: ConsentIn, user: CurrentUser = Depends(require_role("client"))):
-    """NEW-05: the car owner decides first whether the battery goes to waste."""
+    """NEW-05: the car owner decides whether the battery goes to waste; yes changes the status to Waste."""
     req = _request(rid)
     bpid = req["batteryPassportId"]
     ctx = load_context(bpid)
@@ -200,72 +212,19 @@ def client_consent(rid: str, body: ConsentIn, user: CurrentUser = Depends(requir
         tx.run("""MATCH (r:StatusChangeRequest {requestId: $r}) MATCH (u:User {userId: $u})
                   CREATE (c:ClientConsent) SET c = $p CREATE (c)-[:FOR]->(r) CREATE (c)-[:GIVEN_BY]->(u)
                   SET r.state = $state, r.clientConsent = $a, r.consentAt = $t, r.consentComment = $cm""",
-               r=rid, u=user.userId, p=consent, state="OPEN" if body.accept else "DECLINED_BY_CLIENT",
+               r=rid, u=user.userId, p=consent, state="AWAITING_CLIENT" if body.accept else "DECLINED_BY_CLIENT",
                a=answer, t=consent["answeredAt"], cm=consent.get("comment", ""))
         append_event(tx, "CLIENT_CONSENT_GIVEN" if body.accept else "CLIENT_CONSENT_REFUSED", actor(user),
                      {"requestId": rid, "decision": answer}, battery=bpid, subject=("ClientConsent", consent))
         extra = f" Comment: {consent['comment']}" if consent.get("comment") else ""
         if body.accept:
-            notify_org(tx, ctx.location_org_id, "CONSENT_YES", f"The client agrees: {bpid} may go to waste",
-                       "The request now waits for the passport owner." + extra, bpid, f"/p/{bpid}")
-            notify_org(tx, ctx.owner_org_id, "STATUS_REQUEST", f"{req.get('garageName', 'The garage')} requests Waste for {bpid}",
-                       f"{req.get('diagnosis', '')} The client agreed on {consent['answeredAt'][:10]}.", bpid, f"/p/{bpid}")
+            _set_waste(tx, ctx, bpid, rid, user, f"the client's consent on {consent['answeredAt'][:10]}")
+            if extra:
+                notify_org(tx, ctx.location_org_id, "CONSENT_YES", f"Client comment on {bpid}", extra.strip(), bpid,
+                           f"/p/{bpid}")
         else:
             notify_org(tx, ctx.location_org_id, "CONSENT_NO", f"The client keeps {bpid}",
                        "The client refused to put the battery to waste. It stays in service." + extra, bpid, f"/p/{bpid}")
-    get_graph().write(work)
-    return _request(rid)
-
-
-@router.post("/status-requests/{rid}/approve")
-def approve(rid: str, user: CurrentUser = Depends(require_role("owner"))):
-    req = _request(rid)
-    bpid = req["batteryPassportId"]
-    ctx = load_context(bpid)
-    enforce(ctx, user, "approve_request")
-    if req.get("state") != "OPEN" or (ctx.open_request or {}).get("requestId") != rid:
-        raise HTTPException(409, "Request already decided")
-    if not req.get("diagnosis") and ctx.garage_measurements == 0:
-        raise HTTPException(409, "No diagnosis data attached to the request")
-
-    def work(tx):
-        tx.run("""MATCH (r:StatusChangeRequest {requestId: $r}) MATCH (u:User {userId: $u})
-                  SET r.state = 'APPROVED', r.decidedAt = $t, r.decidedBy = $u CREATE (r)-[:DECIDED_BY]->(u)""",
-               r=rid, u=user.userId, t=now_iso())
-        tx.run("MATCH (b:BatteryInstance {batteryPassportId: $b}) SET b.status = 'Waste'", b=bpid)
-        append_event(tx, "STATUS_CHANGE_APPROVED", actor(user),
-                     {"requestId": rid, "fromStatus": "Original", "toStatus": "Waste"}, battery=bpid)
-        notify_org(tx, ctx.location_org_id, "STATUS_WASTE", f"{bpid} is now Waste",
-                   "The passport owner approved your request. Remove the battery safely using the dismantling and "
-                   "safety information.", bpid, f"/p/{bpid}")
-        notify_users(tx, ctx.client_ids, "STATUS_WASTE", f"Your battery {bpid} is now Waste",
-                     "The manufacturer confirmed the garage diagnosis. The battery will be removed and sent to a "
-                     "sorting centre.", bpid, f"/p/{bpid}")
-    get_graph().write(work)
-    return {**_request(rid), "status": "Waste"}
-
-
-class RejectIn(BaseModel):
-    reason: str = Field(min_length=3, max_length=2000)
-
-
-@router.post("/status-requests/{rid}/reject")
-def reject(rid: str, body: RejectIn, user: CurrentUser = Depends(require_role("owner"))):
-    req = _request(rid)
-    bpid = req["batteryPassportId"]
-    ctx = load_context(bpid)
-    enforce(ctx, user, "reject_request")
-    if req.get("state") != "OPEN":
-        raise HTTPException(409, "Request already decided")
-
-    def work(tx):
-        tx.run("""MATCH (r:StatusChangeRequest {requestId: $r}) MATCH (u:User {userId: $u})
-                  SET r.state = 'REJECTED', r.decidedAt = $t, r.decidedBy = $u, r.decisionReason = $why
-                  CREATE (r)-[:DECIDED_BY]->(u)""", r=rid, u=user.userId, t=now_iso(), why=body.reason)
-        append_event(tx, "STATUS_CHANGE_REJECTED", actor(user), {"requestId": rid, "reason": body.reason,
-                                                                  "status": "Original"}, battery=bpid)
-        notify_org(tx, ctx.location_org_id, "REQUEST_REJECTED", f"Waste request for {bpid} rejected",
-                   body.reason, bpid, f"/p/{bpid}")
     get_graph().write(work)
     return _request(rid)
 

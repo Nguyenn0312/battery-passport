@@ -12,8 +12,7 @@ import { num } from "./common";
 const PLAIN: Record<string, string> = {
   IN_SERVICE: "Your battery is in service.",
   AWAITING_CLIENT: "The garage found a fault and needs your answer.",
-  AWAITING_OWNER: "The garage reported a fault. The manufacturer is checking the diagnosis.",
-  WASTE: "The manufacturer confirmed the battery is out of order. The garage will remove it.",
+  WASTE: "You agreed: the battery is now Waste. The garage will remove it.",
   REMOVED: "The battery has been removed from your car.",
   IN_TRANSFER: "The battery is on its way to a sorting centre.",
   AT_CENTRE: "The battery reached a sorting centre.",
@@ -65,7 +64,7 @@ export function ClientPanel({ view, onChange }: { view: PassportView; onChange: 
       {consentAct?.allowed && last && (
         <Panel className="border-2 border-warn">
           <PanelHead title={`${last.garageName || "Your garage"} asks to put the battery to waste`}
-            hint="You decide first. If you say no, you keep the battery and come back at the next problem." />
+            hint="If you say yes, the battery becomes Waste and the garage removes it. If you say no, you keep it and come back at the next problem." />
           <div className="space-y-3 p-5">
             <p className="text-[15px]">{last.diagnosis}</p>
             <div className="flex flex-wrap gap-2">
@@ -91,7 +90,7 @@ export function ClientPanel({ view, onChange }: { view: PassportView; onChange: 
           {last?.clientConsent && (
             <p className="text-sm text-muted">Your answer on {fmtDate(last.consentAt)}: <strong className="text-ink">{last.clientConsent === "YES" ? "yes, it can go to waste" : "no, I keep it"}</strong>.</p>
           )}
-          <p className="text-sm text-muted">You decide whether the battery may go to waste when the garage asks. After that, the status change belongs to the manufacturer and the end-of-life decision to the sorting centre.</p>
+          <p className="text-sm text-muted">You decide whether the battery goes to waste when the garage asks. The manufacturer is informed, and the sorting centre decides what happens to it next.</p>
         </div>
       </Panel>
       {accident && view.status === "Original" && (

@@ -109,6 +109,7 @@ export interface StatusRequest {
   requestedByName?: string;
   garageName?: string;
   decisionReason?: string;
+  decidedAt?: string;
   batteryPassportId: string;
 }
 

@@ -94,7 +94,7 @@ def test_4_client_view(client):
     assert [b["batteryPassportId"] for b in mine] == ["BP-0001"]
     assert mine[0]["status"] == "Original" and field(mine[0], "soce") and field(mine[0], "warrantyUntil")
     assert client.get("/batteries/BP-0004/measurements", headers=h).status_code == 403
-    assert client.post("/status-requests/SCR-X/approve", headers=h).status_code == 403
+    assert client.post("/batteries/BP-0001/transfers", headers=h, json={"toOrgId": "sorting-01"}).status_code == 403
     assert client.post("/batteries/BP-0001/decision", headers=h, json={"option": "Recycle"}).status_code == 403
     r = client.post("/batteries/BP-0001/accident-reports", headers=h, json={"description": "Minor collision on parking"})
     assert r.status_code == 200
@@ -135,24 +135,33 @@ def test_6_status_change(client):
     assert r.json()["state"] == "AWAITING_CLIENT"
     assert client.post("/batteries/BP-0001/status-requests", headers=g,
                        json={"diagnosis": "duplicate request"}).status_code == 409
-    # step 4 of the lifecycle (NEW-05): the client answers before the owner may decide
+    # step 4 of the lifecycle (NEW-05): the client decides, there is no owner approval step
     assert any(n["type"] == "CONSENT_REQUEST" for n in notes(client, c))
-    assert not any(n["type"] == "STATUS_REQUEST" for n in notes(client, o))
-    assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 409
+    assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code in (404, 405)
     assert client.post(f"/status-requests/{rid}/consent", headers=g, json={"accept": True}).status_code == 403
+    assert client.post(f"/status-requests/{rid}/consent", headers=o, json={"accept": True}).status_code == 403
     c2 = login(client, "client2@example.com")
     assert client.post(f"/status-requests/{rid}/consent", headers=c2, json={"accept": True}).status_code == 403
+    assert client.get("/p/BP-0001", headers=o).json()["status"] == "Original"
     r = client.post(f"/status-requests/{rid}/consent", headers=c, json={"accept": True, "comment": "OK for me"})
-    assert r.status_code == 200 and r.json()["state"] == "OPEN" and r.json()["clientConsent"] == "YES"
+    assert r.status_code == 200 and r.json()["state"] == "APPROVED" and r.json()["clientConsent"] == "YES"
     assert client.post(f"/status-requests/{rid}/consent", headers=c, json={"accept": False}).status_code == 409
-    assert any(n["type"] == "CONSENT_YES" for n in notes(client, g))
-    assert any(n["type"] == "STATUS_REQUEST" for n in notes(client, o))
-    assert client.post(f"/status-requests/{rid}/approve", headers=g).status_code == 403
-    assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 200
-    assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 409
     assert client.get("/p/BP-0001", headers=o).json()["status"] == "Waste"
     assert any(n["type"] == "STATUS_WASTE" for n in notes(client, g))
-    assert any(n["type"] == "STATUS_WASTE" for n in notes(client, c))
+    assert any(n["type"] == "STATUS_WASTE" for n in notes(client, o))
+    ev = [e["type"] for e in client.get("/batteries/BP-0001/events", headers=o).json()]
+    assert ev[-2:] == ["CLIENT_CONSENT_GIVEN", "STATUS_CHANGED"]
+    assert client.get("/batteries/BP-0001/verify", headers=o).json()["valid"] is True
+
+
+def test_6c_no_client_linked(client):
+    """BP-0002 has no client: the garage diagnosis sets Waste directly."""
+    g = login(client, "garage@martin.example")
+    assert client.post("/batteries/BP-0002/measurements", headers=g,
+                       json={"items": [{"attribute": "soce", "value": 70}]}).status_code == 200
+    r = client.post("/batteries/BP-0002/status-requests", headers=g, json={"diagnosis": "Pack out of order."})
+    assert r.json()["state"] == "APPROVED"
+    assert client.get("/p/BP-0002", headers=g).json()["status"] == "Waste"
 
 
 def test_6b_client_refuses(client):
@@ -168,7 +177,6 @@ def test_6b_client_refuses(client):
     assert r.json()["state"] == "DECLINED_BY_CLIENT"
     v = client.get("/p/BP-0004", headers=o).json()
     assert v["status"] == "Original" and v["stage"]["code"] == "IN_SERVICE"
-    assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 409
     assert any(n["type"] == "CONSENT_NO" for n in notes(client, g2))
     # the client keeps the battery and comes back at the next problem
     assert client.post("/batteries/BP-0004/status-requests", headers=g2,

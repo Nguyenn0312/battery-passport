@@ -4,8 +4,8 @@ ESILV x Capgemini Engineering hackathon, problematic 02. A web application that 
 
 | Role | Device | What it does in the app |
 |---|---|---|
-| Garage | Tablet | Scans the QR code, reads BMS data and the internal resistance of each module, records its own measurements, requests Original to Waste, confirms safe removal |
-| Battery Passport owner (manufacturer) | Desktop | Issues QR labels (one PNG or an A4 sheet of all labels), reviews the diagnosis, approves or rejects Waste, sends the battery to a sorting centre, sees the decision |
+| Garage | Tablet | Scans the QR code, reads BMS data and the internal resistance of each module, records its own measurements, asks the client to put the battery to waste, confirms safe removal |
+| Battery Passport owner (manufacturer) | Desktop | Issues QR labels (one PNG or an A4 sheet of all labels), is notified when a battery becomes Waste, sends it to a sorting centre, sees the decision |
 | Sorting centre | Mobile | Confirms reception (Waste status and hash chain checked), inspects the 5 modules, gets a weighted Reuse, Remanufacture, Repurpose or Recycle recommendation, records the decision |
 | Client (car owner) | Mobile | Sees health, warranty and status of their own battery, declares an accident, and answers the garage: may the battery go to waste (NEW-05)? |
 
@@ -80,7 +80,7 @@ Every account uses the password `demo1234`. The login page lists them and fills 
 3. **Role scope.** Garage Martin opens BP-0001 and sees the five modules (M3 at 155% of the limit); opening BP-0004 (at another garage) shows only public data.
 4. **Client.** client1 sees health, warranty and status of BP-0001 and declares an accident: the garage is notified.
 5. **Measurements.** The garage types the measured resistance of each module (for example `0.0226, 0.0235, 0.0581, 0.023, 0.022`) and saves. The BMS values stay, the history shows both sources with author and time.
-6. **Client consent and status change.** The garage clicks "Ask the client and the owner". client1 gets the diagnosis and the warranty coverage and answers "Yes, it can go to waste" ("No" keeps the battery in service, see BP-0004 with client2). Only then does the owner see the request and approve it: status Waste, garage and client notified.
+6. **Client consent and status change.** The garage clicks "Ask the client". client1 gets the diagnosis and the warranty coverage and answers "Yes, it can go to waste" ("No" keeps the battery in service, see BP-0004 with client2). The status changes to Waste at once (no manufacturer approval step); garage and owner are notified.
 7. **Removal and transfer.** The garage confirms safe removal (dismantling #36 and safety #39 links). The owner sends the battery to ReVolt Sorting Centre.
 8. **Reception and decision.** On a phone, the sorting centre confirms reception (Waste and hash chain checked), inspects the 5 modules (M3 minor overheating marks) and gets **Remanufacture via MD-005**. Open BP-0011 and switch the weights to the safety-first profile: the recommendation turns to Recycle.
 9. **Integrity.** In Neo4j Browser run `MATCH (e:Event {chainId:'BP-0002', seq:3}) SET e.data = '{}'`, then "Verify the chain" on BP-0002 (owner, Event log tab): event 3 is reported as the first broken one.
@@ -116,9 +116,8 @@ Note: the Excel file in `data/source/` still lists all NEW-05 rows under "Sortin
 |---|---|---|---|
 | Original | Declare an accident | Client | battery linked by `OWNS` |
 | Original | Record a measurement | Garage | battery at their garage |
-| Original | Request Waste | Garage | at their garage, at least one garage measurement, no open request |
-| Awaiting client | Consent yes / no (NEW-05) | Client | battery linked by `OWNS`; "no" keeps the battery in service (Original) |
-| Awaiting approval | Approve / reject | Passport owner | the client said yes (or no client is linked); reject needs a reason |
+| Original | Ask the client to put the battery to waste | Garage | at their garage, at least one garage measurement, no open request; with no client linked, the status becomes Waste directly |
+| Awaiting client | Consent yes / no (NEW-05) | Client | battery linked by `OWNS`; "yes" sets the status to Waste, "no" keeps it in service (Original) |
 | Waste | Confirm removal | Garage | battery at their garage |
 | Waste, removed | Send to a sorting centre | Passport owner | target is a sorting centre |
 | In transfer | Receive | Sorting centre named on the transfer | status Waste, Waste validated by the car owner, hash chain valid |
@@ -197,7 +196,7 @@ pytest -q
 
 ## Assumptions and limits
 
-1. The client consent step (NEW-05) is stored as a `ClientConsent` node linked to the `StatusChangeRequest` (the matrix suggests `RecyclingDecision`, which only exists later, at the sorting centre). A battery with no linked client goes straight to the owner.
+1. There is no manufacturer approval step: the client's yes (NEW-05) changes the status to Waste, and the owner is only notified. The slide (step 5) and the matrix row #11 ("the owner validates and changes the status") still describe the approval and should be updated. The client consent step is stored as a `ClientConsent` node linked to the `StatusChangeRequest` (the matrix suggests `RecyclingDecision`, which only exists later, at the sorting centre). A battery with no linked client goes straight to the owner.
 2. The client's access to dynamic data relies on Art. 77(2) of Regulation 2023/1542; the implementing act is not adopted yet, so this is a PoC assumption.
 3. Client data is minimal (GDPR): a test account and the `OWNS` link, no name, address or vehicle data.
 4. After the decision the status stays Waste, although the matrix lets the sorting centre edit #11. Reuse, Repurpose or Remanufacture would need a new passport (Art. 77(7)), which belongs to Challenge 6: the decision is recorded, no new passport is created.

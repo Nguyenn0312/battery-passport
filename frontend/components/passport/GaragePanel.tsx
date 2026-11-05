@@ -123,20 +123,16 @@ export function GaragePanel({ view, onChange }: { view: PassportView; onChange: 
 
       {view.status === "Original" && request && (
         <Panel>
-          <PanelHead title="Ask to put the battery to waste" hint="The client answers first with your diagnosis and the warranty coverage; if they agree, the passport owner approves Original to Waste." />
+          <PanelHead title="Ask the client to put the battery to waste" hint="The client gets your diagnosis and the warranty coverage. If they agree, the status changes to Waste and you can remove the battery." />
           {wf?.openRequest ? (
             <div className="space-y-2 p-5 text-sm">
-              {wf.openRequest.state === "AWAITING_CLIENT" ? <Badge tone="warn">Waiting for the client&apos;s answer</Badge>
-                : <Badge tone="warn">Client agreed{wf.openRequest.consentAt ? ` on ${fmtDate(wf.openRequest.consentAt)}` : ""}, waiting for the owner</Badge>}
+              <Badge tone="warn">Waiting for the client&apos;s answer</Badge>
               <p>{wf.openRequest.diagnosis}</p>
               {wf.openRequest.consentComment && <p className="text-muted">Client comment: {wf.openRequest.consentComment}</p>}
               <p className="text-muted">Sent {fmtDate(wf.openRequest.createdAt)}</p>
             </div>
           ) : (
             <div className="space-y-3 p-5">
-              {wf?.lastRequest?.state === "REJECTED" && (
-                <p className="rounded-lg bg-warn-tint px-3 py-2 text-sm text-warn">Last request rejected by the owner: {wf.lastRequest.decisionReason}</p>
-              )}
               {wf?.lastRequest?.state === "DECLINED_BY_CLIENT" && (
                 <p className="rounded-lg bg-warn-tint px-3 py-2 text-sm text-warn">
                   The client kept the battery on {fmtDate(wf.lastRequest.consentAt)}{wf.lastRequest.consentComment ? `: ${wf.lastRequest.consentComment}` : "."} You can ask again at the next visit.
@@ -148,7 +144,7 @@ export function GaragePanel({ view, onChange }: { view: PassportView; onChange: 
               </div>
               {!request.allowed && <p className="text-sm text-muted first-letter:uppercase">{request.reason}</p>}
               <Button onClick={sendRequest} busy={pending === "request"} disabled={!request.allowed || (diagnosis || suggested).length < 5}>
-                Ask the client and the owner
+                Ask the client
               </Button>
             </div>
           )}
@@ -158,7 +154,7 @@ export function GaragePanel({ view, onChange }: { view: PassportView; onChange: 
       {view.status === "Waste" && removal && (
         <Panel className={removal.allowed ? "border-cell" : undefined}>
           <PanelHead title={removal.allowed ? "Remove the battery safely" : "Battery removed"}
-            hint={removal.allowed ? "The owner approved the Waste status. Follow the manufacturer's dismantling and safety information." : "The passport owner will now send it to a sorting centre."} />
+            hint={removal.allowed ? "The battery is Waste. Follow the manufacturer's dismantling and safety information." : "The passport owner will now send it to a sorting centre."} />
           <div className="space-y-2 p-5 text-sm">
             {dismantling && <a className="flex items-center gap-2 font-semibold text-cell hover:underline" href={dismantling} target="_blank" rel="noreferrer"><Wrench className="h-4 w-4" /> Dismantling manual (#36) <ExternalLink className="h-3.5 w-3.5" /></a>}
             {safety && <a className="flex items-center gap-2 font-semibold text-cell hover:underline" href={safety} target="_blank" rel="noreferrer"><Wrench className="h-4 w-4" /> Safety measures (#39) <ExternalLink className="h-3.5 w-3.5" /></a>}

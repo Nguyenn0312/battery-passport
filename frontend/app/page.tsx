@@ -11,9 +11,9 @@ import { HOME, useAuth } from "@/lib/auth";
 
 const ROLES = [
   { name: "Garage", device: "Tablet", text: "Scans the QR code, reads the BMS data module by module, records its own measurements and reports the fault." },
-  { name: "Passport owner", device: "Desktop", text: "The manufacturer. Issues the QR labels, checks the diagnosis, approves Original to Waste and sends the battery to a sorting centre." },
+  { name: "Passport owner", device: "Desktop", text: "The manufacturer. Issues the QR labels, is informed when a battery becomes Waste and sends it to a sorting centre." },
   { name: "Sorting centre", device: "Mobile", text: "Confirms reception, inspects the five modules and records a Reuse, Remanufacture, Repurpose or Recycle decision." },
-  { name: "Client", device: "Mobile", text: "Owns the car. Sees the health, warranty and status of their own battery and can declare an accident." },
+  { name: "Client", device: "Mobile", text: "Owns the car. Sees the health, warranty and status of their battery, declares accidents and decides whether it goes to waste." },
 ];
 
 export default function Home() {
