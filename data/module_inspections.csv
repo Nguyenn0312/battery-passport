@@ -1,0 +1,41 @@
+batteryPassportId,moduleIndex,severity,description,inspectedAt
+BP-0005,1,None,No visible defect,2026-10-28
+BP-0005,2,None,No visible defect,2026-10-28
+BP-0005,3,Minor,Overheating marks on module 3 connector,2026-10-28
+BP-0005,4,None,No visible defect,2026-10-28
+BP-0005,5,None,No visible defect,2026-10-28
+BP-0006,1,None,No visible defect,2026-10-28
+BP-0006,2,None,No visible defect,2026-10-28
+BP-0006,3,None,No visible defect,2026-10-28
+BP-0006,4,None,No visible defect,2026-10-28
+BP-0006,5,None,No visible defect,2026-10-28
+BP-0007,1,Minor,Scratches on casing,2026-10-28
+BP-0007,2,Severe,"Swollen cells, casing deformed after accident",2026-10-28
+BP-0007,3,Severe,"Swollen cells, casing deformed after accident",2026-10-28
+BP-0007,4,Minor,Scratches on casing,2026-10-28
+BP-0007,5,Minor,Scratches on casing,2026-10-28
+BP-0008,1,None,No visible defect,2026-10-28
+BP-0008,2,None,No visible defect,2026-10-28
+BP-0008,3,None,No visible defect,2026-10-28
+BP-0008,4,None,No visible defect,2026-10-28
+BP-0008,5,None,No visible defect,2026-10-28
+BP-0009,1,Minor,Corrosion on terminals,2026-10-28
+BP-0009,2,Minor,Corrosion on terminals,2026-10-28
+BP-0009,3,Minor,Corrosion on terminals,2026-10-28
+BP-0009,4,Minor,Corrosion on terminals,2026-10-28
+BP-0009,5,Minor,Corrosion on terminals,2026-10-28
+BP-0010,1,None,No visible defect,2026-10-28
+BP-0010,2,None,No visible defect,2026-10-28
+BP-0010,3,None,No visible defect,2026-10-28
+BP-0010,4,None,No visible defect,2026-10-28
+BP-0010,5,None,No visible defect,2026-10-28
+BP-0011,1,None,No visible defect,2026-10-28
+BP-0011,2,None,No visible defect,2026-10-28
+BP-0011,3,None,No visible defect,2026-10-28
+BP-0011,4,None,No visible defect,2026-10-28
+BP-0011,5,Minor,Discoloration from heat exposure,2026-10-28
+BP-0012,1,None,No visible defect,2026-10-28
+BP-0012,2,None,No visible defect,2026-10-28
+BP-0012,3,None,No visible defect,2026-10-28
+BP-0012,4,None,No visible defect,2026-10-28
+BP-0012,5,None,No visible defect,2026-10-28

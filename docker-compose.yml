@@ -1,0 +1,67 @@
+# Battery Passport PoC: one command runs the whole stack
+#   docker compose up --build                      -> http://localhost:3000
+#   docker compose --profile tunnel up --build     -> also opens an HTTPS ngrok tunnel (phones, camera)
+name: battery-passport
+
+services:
+  neo4j:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:-batterypass}
+      NEO4J_server_memory_heap_max__size: 1G
+    ports:
+      - "7474:7474"   # Neo4j Browser: the battery's journey as a graph
+      - "7687:7687"
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p '${NEO4J_PASSWORD:-batterypass}' 'RETURN 1' || exit 1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-batterypass}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please}
+      ALLOW_RESET: ${ALLOW_RESET:-true}
+      REFERENCE_DATE: ${REFERENCE_DATE:-}
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    ports:
+      - "8000:8000"   # OpenAPI docs at /docs
+    volumes:
+      - exports:/exports
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  ngrok:
+    image: ngrok/ngrok:3
+    profiles: ["tunnel"]
+    command: ["http", "frontend:3000", "--log", "stdout"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    ports:
+      - "4040:4040"   # tunnel inspector, shows the public HTTPS URL
+    depends_on:
+      - frontend
+
+volumes:
+  neo4j_data:
+  exports:

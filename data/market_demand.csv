@@ -1,0 +1,6 @@
+demandId,option,useCase,company,location,categoriesAccepted,chemistry,minSoce,capacityKwh,deadline
+MD-001,Repurpose,Motorway charging station buffer storage,GreenRoad Charging,"A6 service area, Beaune",EV;LMT,Any,70,500,2027-03-31
+MD-002,Reuse,Second-hand e-bike range,CycloCirculaire,Lyon,LMT,Any,75,5,2027-01-31
+MD-003,Reuse,Replacement EV batteries for used-car dealers,AutoSeconde,Île-de-France,EV,Any,85,300,2027-06-30
+MD-004,Repurpose,Solar farm storage,SunStock,Occitanie,EV;LMT,Any,60,1000,2027-12-31
+MD-005,Remanufacture,Spare NMC modules,Voltara Remanufacturing,Lyon,EV,NMC,80,150,2027-02-28

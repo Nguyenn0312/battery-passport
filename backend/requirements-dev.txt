@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest==8.3.4
+httpx==0.28.1
+openpyxl==3.1.5
+# Embedded OpenCypher engine: runs the API tests without a Neo4j server
+falkordblite==0.11.0

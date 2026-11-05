@@ -1,0 +1,9 @@
+key,label,inputs,rule,weight,safetyFirstWeight
+soce,State of health,#57 SOCE,"0 at 50% or less, 10 at 95% or more, linear in between",30,15
+resistance,Module resistance against limit,"#74 initial x (1 + #75 increase) / limit, worst module kept","10 at a ratio of 0.5 or less, 0 at 1.0 or more",15,20
+cycles,Remaining cycles,"#77 expected, #78 performed",10 x share of the expected cycles still available,10,10
+age,Battery age,"#7 putting into service, else #6 manufacturing date","10 when new, 0 at 12 years or more",10,10
+negativeEvents,Negative events,"#91 deep discharge, #92 overcharge, #84 max temperature","10, minus 1.5 per event, minus 2 if max above 45 °C, never below 0",10,30
+damage,Accident or visual damage,"#93 accident, NEW-01 inspection","10 none, 7 minor defects only, 4 accident reported",10,10
+carbon,Carbon footprint avoided,#19 x #55,"0 at 0, 10 at 4,000 kg CO2e or more",10,5
+rawMaterial,Critical raw material value,"#31 chemistry, #32, #33","LFP 10, NMC622 5, NMC811 3",5,0

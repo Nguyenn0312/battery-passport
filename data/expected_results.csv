@@ -1,0 +1,9 @@
+batteryPassportId,outcome,justification,demand,score
+BP-0005,Remanufacture,"Module 3 at 130% of the manufacturer limit, modules 1, 2, 4, 5 healthy; dismantling manual and spare modules available; matches MD-005.",MD-005,69
+BP-0006,Repurpose,SOCE 71% too low for EV reuse (min 85%) but above the 70% required for motorway charging station storage (MD-001); no module above the limit.,MD-001,52
+BP-0007,Recycle,Accident reported and modules 2-3 swollen at visual inspection: safety rule forces Recycle.,,
+BP-0008,Reuse,"SOCE 89% ≥ 85% required by MD-003 (replacement EV batteries); low cycles, no negative events.",MD-003,88
+BP-0009,Recycle,"SOCE 58% below every demand threshold (lowest 60%); all modules above the limit; 9 deep discharges. Material recovery (Ni, Co, Li).",,25
+BP-0010,Repurpose,"LFP, SOCE 75% ≥ 70% (MD-001); 1,900 cycles out of 3,000 expected: long second life in stationary storage.",MD-001,64
+BP-0011,Repurpose,SOCE 66% below MD-001 (70%) but above MD-004 solar farm storage (60%); high temperature exposure (max 52 °C) lowers the score: Recycle if weights favour safety.,MD-004,35
+BP-0012,Reuse,"E-bike pack, SOCE 80% ≥ 75% required by MD-002 (second-hand e-bike range).",MD-002,60
