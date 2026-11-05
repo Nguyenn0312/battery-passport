@@ -15,6 +15,27 @@ const Ctx = createContext<AuthState>({ user: null, ready: false, login: async ()
 
 export const HOME: Record<Role, string> = { owner: "/owner", garage: "/garage", client: "/client", sorting: "/sorting" };
 
+const AREAS: [string, Role][] = [["/owner", "owner"], ["/garage", "garage"], ["/client", "client"], ["/sorting", "sorting"]];
+
+/** Which role a path belongs to (null for shared pages: /p/..., /scan, /notifications). */
+export function areaRole(path: string): Role | null {
+  const hit = AREAS.find(([p]) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));
+  return hit ? hit[1] : null;
+}
+
+/**
+ * Where to go after login: back to `next` only when it is a local page this role may open
+ * (a passport page, scan, notifications or its own area); otherwise the role's home.
+ * Rejects absolute and protocol-relative URLs, so `next` cannot redirect off the site.
+ */
+export function landingFor(role: Role, next?: string | null): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return HOME[role];
+  if (next === "/" || next.startsWith("/login")) return HOME[role];
+  const owner = areaRole(next);
+  if (owner && owner !== role) return HOME[role];
+  return next;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);

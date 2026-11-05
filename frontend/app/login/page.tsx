@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Button, ErrorNote, Input, Label, Panel } from "@/components/ui";
-import { HOME, useAuth } from "@/lib/auth";
+import { landingFor, useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/hooks";
 
 interface Demo { email: string; role: string; name: string; org?: string }
@@ -26,7 +26,7 @@ function LoginForm() {
     setError(null);
     try {
       const u = await login(email, password);
-      router.replace(next && next.startsWith("/") && next !== "/login" ? next : HOME[u.role]);
+      router.replace(landingFor(u.role, next));
     } catch (err) {
       setError((err as Error).message);
     } finally {

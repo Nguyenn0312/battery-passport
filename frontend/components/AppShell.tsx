@@ -5,7 +5,7 @@ import { Bell, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { useAuth } from "@/lib/auth";
+import { HOME, useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/hooks";
 import type { Notification, Role } from "@/lib/types";
 
@@ -41,8 +41,10 @@ export function AppShell({ children, requireRole }: { children: React.ReactNode;
 
   const allowed = !requireRole || (user && (Array.isArray(requireRole) ? requireRole : [requireRole]).includes(user.role));
   useEffect(() => {
-    if (ready && requireRole && !user) router.replace(`/login?next=${encodeURIComponent(path)}`);
-  }, [ready, requireRole, user, router, path]);
+    if (!ready || !requireRole) return;
+    if (!user) router.replace(`/login?next=${encodeURIComponent(path)}`);
+    else if (!allowed) router.replace(HOME[user.role]); // another role's page: go to your own
+  }, [ready, requireRole, user, allowed, router, path]);
 
   return (
     <div className="min-h-screen">
@@ -88,9 +90,7 @@ export function AppShell({ children, requireRole }: { children: React.ReactNode;
         )}
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6">
-        {requireRole && ready && user && !allowed ? (
-          <p className="rounded-lg border border-line bg-white p-6">This page is for another role. You are logged in as {ROLE_NAME[user.role]}.</p>
-        ) : requireRole && (!ready || !user) ? null : children}
+        {requireRole && (!ready || !user || !allowed) ? null : children}
       </main>
     </div>
   );
