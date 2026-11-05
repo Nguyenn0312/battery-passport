@@ -1,6 +1,7 @@
 # Battery Passport PoC: one command runs the whole stack
 #   docker compose up --build                      -> http://localhost:3000
 #   docker compose --profile tunnel up --build     -> also opens an HTTPS ngrok tunnel (phones, camera)
+#   start-public-demo.bat (Windows)                -> app + Cloudflare quick tunnel, no account needed
 name: battery-passport
 
 services:
@@ -61,6 +62,15 @@ services:
       - "4040:4040"   # tunnel inspector, shows the public HTTPS URL
     depends_on:
       - frontend
+
+  cloudflared:
+    # Cloudflare Quick Tunnel: public https://<random>.trycloudflare.com URL, no account
+    image: cloudflare/cloudflared:latest
+    profiles: ["cloudflare"]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://frontend:3000"]
+    depends_on:
+      - frontend
+    restart: unless-stopped
 
 volumes:
   neo4j_data:

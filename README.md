@@ -28,6 +28,18 @@ docker compose up --build
 
 On first start the backend waits for Neo4j and loads the sample dataset (12 batteries) automatically.
 
+### Share it publicly (Windows, one double-click)
+
+Start Docker Desktop, then double-click **`start-public-demo.bat`**. The script:
+
+1. builds and starts Neo4j, the API and the interface;
+2. sets `ALLOW_RESET=false` and a random `JWT_SECRET` in `.env`, since the login page shows the demo accounts to everyone;
+3. opens a Cloudflare Quick Tunnel (the `cloudflared` service, profile `cloudflare`, no account needed) and reads the `https://<random>.trycloudflare.com` link;
+4. writes that link to `PUBLIC_BASE_URL`, restarts the API and regenerates `qr_labels.pdf` so the printed labels open the public link;
+5. copies the link to the clipboard, saves it in `PUBLIC_URL.txt` and opens it.
+
+The link works while this computer and Docker Desktop stay on, and it changes each time the tunnel restarts (run the script again, then reprint the labels). Quick Tunnels have no uptime guarantee and accept up to 200 requests at a time, enough for a demo. Stop with **`stop-public-demo.bat`**; the data stays in the `neo4j_data` volume.
+
 ### Phones and the in-app scanner
 
 The camera only works over HTTPS (or on localhost). Use the ngrok profile:
