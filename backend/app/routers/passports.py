@@ -10,13 +10,13 @@ from fastapi.responses import Response
 from .. import access
 from ..config import settings
 from ..db import clean, get_graph
-from ..dictionary import EDITABLE_STATIC, FIELD_BY_KEY
+from ..dictionary import FIELD_BY_KEY
 from ..events import append_event, list_events, now_iso, verify_chain
 from ..repo import exists, load_context, load_raw
 from ..rules import enforce
 from ..security import CurrentUser, current_user, optional_user, require_role
 from ..services.qr import LabelSheet, passport_url, qr_png
-from ..view import battery_view, summary_row
+from ..view import battery_view, editable_static, summary_row
 
 router = APIRouter(tags=["passport"])
 
@@ -107,9 +107,18 @@ def edit_static(bpid: str, changes: dict[str, Any] = Body(..., examples=[{"warra
                 user: CurrentUser = Depends(require_role("owner"))):
     ctx = load_context(bpid)
     enforce(ctx, user, "edit_static")
-    bad = [k for k in changes if k not in EDITABLE_STATIC]
+    editable = {f.key: f for f in editable_static()}
+    bad = [k for k in changes if k not in editable]
     if bad or not changes:
-        raise HTTPException(422, f"Editable fields: {sorted(EDITABLE_STATIC)}")
+        raise HTTPException(422, f"Not editable: {bad}. The access matrix lets the owner edit: {sorted(editable)}")
+    for key, value in list(changes.items()):
+        if editable[key].kind == "number":
+            try:
+                changes[key] = float(str(value).replace(",", "."))
+            except ValueError:
+                raise HTTPException(422, f"{editable[key].label} must be a number")
+        elif value is None or not str(value).strip():
+            raise HTTPException(422, f"{editable[key].label} cannot be empty")
     raw = load_raw(bpid)
 
     def work(tx):

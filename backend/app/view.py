@@ -8,7 +8,15 @@ from . import access
 from .dictionary import FIELDS, ROLE_LABEL, SECTIONS
 from .events import list_events
 from .db import get_graph
-from .repo import STAGE_LABEL, BatteryContext, latest, load_context, load_raw, measurements, modules
+from .dictionary import FIELDS as _FIELDS
+from .repo import STAGE_LABEL, BatteryContext, current, latest, load_context, load_raw, measurements, modules
+
+LOCKED = {"#1", "#11"}  # #1 is the key the QR links point to; #11 only changes through the workflow
+
+
+def editable_static():
+    """Static fields the owner may revise: Editing = Yes in the access matrix, except the locked ones."""
+    return [f for f in _FIELDS if not f.dynamic and f.attr not in LOCKED and access.can_edit("owner", f.attr)]
 from .rules import available_actions
 
 
@@ -40,18 +48,24 @@ def field_values(raw: dict, ms: list[dict], role: Optional[str], in_scope: bool)
     return [{"id": k, "title": SECTIONS[k], "fields": v} for k, v in sections.items() if v]
 
 
+def _float(v):
+    try:
+        return None if v in (None, "") else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
 def module_view(bpid: str, raw: dict, ms: list[dict], with_inspections: bool) -> list[dict[str, Any]]:
-    sp = raw.get("sp", {})
-    initial, limit = sp.get("initialModuleResistance"), sp.get("moduleResistanceLimit")
+    initial, limit = _float(current(raw, "moduleInitialResistance")), _float(current(raw, "moduleResistanceLimit"))
     out = []
     for m in modules(bpid):
         hist = [x for x in ms if x.get("attribute") == "resistanceIncrease" and x.get("moduleIndex") == m["index"]]
         last = hist[-1] if hist else None
         inc = last.get("value") if last else None
-        current = initial * (1 + inc / 100) if (initial is not None and inc is not None) else None
-        ratio = current / limit if (current is not None and limit) else None
+        now = initial * (1 + inc / 100) if (initial is not None and inc is not None) else None
+        ratio = now / limit if (now is not None and limit) else None
         view = {"moduleId": m["moduleId"], "index": m["index"], "initialResistance": initial, "limit": limit,
-                "resistanceIncrease": inc, "currentResistance": round(current, 5) if current is not None else None,
+                "resistanceIncrease": inc, "currentResistance": round(now, 5) if now is not None else None,
                 "ratio": round(ratio, 3) if ratio is not None else None,
                 "faulty": bool(ratio is not None and ratio > 1.0),
                 "lastSource": last.get("source") if last else None, "lastAt": last.get("measuredAt") if last else None,
@@ -105,6 +119,8 @@ def battery_view(bpid: str, user) -> dict[str, Any]:
         view["events"] = [{k: e.get(k) for k in ("seq", "type", "at", "actorRole")} for e in list_events(get_graph(), bpid)]
     if role == "owner":
         view["qr"] = {"url": ctx.qr_url, "issuedAt": ctx.qr_issued_at}
+        view["editableStatic"] = [{"key": f.key, "attr": f.attr, "label": f.label, "kind": f.kind,
+                                   "value": current(raw, f.key)} for f in editable_static()]
     if role in ("owner", "garage", "client"):
         view["accidentReports"] = [r["a"] for r in get_graph().read(
             """MATCH (a:AccidentReport)-[:FOR]->(:BatteryInstance {batteryPassportId: $b})
@@ -118,11 +134,19 @@ def workflow_view(ctx: BatteryContext, role: str) -> dict[str, Any]:
     if role in ("owner", "garage"):
         w["openRequest"] = ctx.open_request
         w["lastRequest"] = ctx.last_request
+    consent_keys = ("requestId", "state", "clientConsent", "consentAt", "consentComment")
     if role == "client" and ctx.last_request:
-        w["lastRequest"] = {k: ctx.last_request.get(k) for k in ("state", "diagnosis", "createdAt", "warrantyCovered")}
+        w["lastRequest"] = {k: ctx.last_request.get(k) for k in
+                            consent_keys + ("diagnosis", "createdAt", "warrantyCovered", "warrantyUntil", "garageName",
+                                            "faultyModules")}
     if role in ("owner", "sorting"):
         w["transfer"] = ctx.transfer
         w["decision"] = ctx.decision
+    if role in ("owner", "garage", "sorting") and access.can_read(role, "NEW-05", True):
+        # NEW-05: the car owner's answer, checked by the sorting centre at reception
+        src = ctx.approved_request or ctx.last_request
+        w["clientConsent"] = ({k: src.get(k) for k in consent_keys} | {"clientLinked": bool(ctx.client_ids)}
+                              if src else {"clientLinked": bool(ctx.client_ids)})
     return w
 
 

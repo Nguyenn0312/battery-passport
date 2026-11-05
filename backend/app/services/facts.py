@@ -6,7 +6,7 @@ from typing import Any, Optional
 
 from ..config import settings
 from ..db import get_graph
-from ..repo import latest, load_raw, measurements, modules
+from ..repo import current, latest, load_raw, measurements, modules
 from .decision_engine import DEFAULT_PARAMS, BatteryFacts, Demand, ModuleFacts
 
 PROFILE_KEYS = {"default": "weight", "safety-first": "safetyFirstWeight"}
@@ -33,35 +33,31 @@ def battery_facts(bpid: str) -> BatteryFacts:
         m = latest(ms, key)
         return m.get("value") if m else raw.get(node, {}).get(prop)
 
-    sp, sd, dd, circ = raw["sp"], raw["sd"], raw["dd"], raw["circ"]
-    revs = {k: v.get("value") for k, v in raw.get("revisions", {}).items()}
+    c = lambda key: current(raw, key)  # noqa: E731  owner revision first, then the dump
     mods = []
     for m in modules(bpid):
         last_inc = latest(ms, "resistanceIncrease", m["index"])
         insp = (m.get("inspections") or [None])[-1]
-        mods.append(ModuleFacts(index=m["index"], initial_resistance=_num(sp.get("initialModuleResistance")),
+        mods.append(ModuleFacts(index=m["index"], initial_resistance=_num(c("moduleInitialResistance")),
                                 resistance_increase=_num(last_inc.get("value")) if last_inc else None,
-                                limit=_num(sp.get("moduleResistanceLimit")),
+                                limit=_num(c("moduleResistanceLimit")),
                                 severity=(insp or {}).get("severity"), description=(insp or {}).get("description")))
     accident_rows = get_graph().read(
         "MATCH (a:AccidentReport)-[:FOR]->(:BatteryInstance {batteryPassportId: $b}) RETURN count(a) AS n", b=bpid)
     accident_info = cur("accidentInfo", "dd", "accidents")
     accident = bool(accident_info and str(accident_info).lower() not in ("none", "none reported")) or accident_rows[0]["n"] > 0
-    category = "LMT" if "light" in (raw["type"].get("name") or "").lower() else "EV"
+    category = "LMT" if "light" in str(c("category") or "").lower() else "EV"
     return BatteryFacts(
-        battery_passport_id=bpid, category=category, chemistry=raw["comp"].get("batteryChemistry"),
+        battery_passport_id=bpid, category=category, chemistry=c("chemistry"),
         soce=_num(cur("soce", "dp", "soce")),
-        expected_cycles=_num(sd.get("expectedBatteryLifetimeCycles")), cycles=_num(cur("cycles", "dd", "cycles")),
-        put_into_service=revs.get("putIntoServiceDate") or raw["b"].get("putIntoServiceDate"),
-        manufacturing_date=raw["b"].get("manufacturingDate"),
+        expected_cycles=_num(c("expectedCycles")), cycles=_num(cur("cycles", "dd", "cycles")),
+        put_into_service=c("putIntoServiceDate"), manufacturing_date=c("manufacturingDate"),
         deep_discharge_events=_num(cur("deepDischargeEvents", "dd", "deepDischargeEvents")),
         overcharge_events=_num(cur("overchargeEvents", "dd", "overchargeEvents")),
         temp_max=_num(cur("tempMax", "dd", "tempMax")), accident_reported=accident,
-        carbon_footprint=_num(raw["cf"].get("carbonFootprintDeclared")),
-        certified_usable_energy=_num(sp.get("certifiedUsableEnergy")),
-        dismantling_info=revs.get("dismantlingInfo") or circ.get("dismantlingInfo"),
-        part_numbers=revs.get("partNumbers") or circ.get("partNumbers"),
-        spare_parts_source=revs.get("sparePartsSource") or circ.get("sparePartsSource"),
+        carbon_footprint=_num(c("carbonFootprint")),
+        certified_usable_energy=_num(c("certifiedUsableEnergy")),
+        dismantling_info=c("dismantlingInfo"), part_numbers=c("partNumbers"), spare_parts_source=c("sparePartsSource"),
         modules=mods, inspected=any(m.severity for m in mods))
 
 

@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 
 const STEPS = [
   { code: "IN_SERVICE", label: "In service", who: "Original" },
+  { code: "AWAITING_CLIENT", label: "Client consent", who: "Client answers" },
   { code: "AWAITING_OWNER", label: "Awaiting owner", who: "Garage reported" },
   { code: "WASTE", label: "Waste", who: "Owner approved" },
   { code: "REMOVED", label: "Removed", who: "Garage" },
@@ -15,7 +16,7 @@ const STEPS = [
 export function StageStepper({ stage }: { stage: string }) {
   const current = Math.max(0, STEPS.findIndex((s) => s.code === stage));
   return (
-    <ol className="grid grid-cols-7 gap-1" aria-label="Lifecycle">
+    <ol className="grid grid-cols-8 gap-1" aria-label="Lifecycle">
       {STEPS.map((s, i) => {
         const done = i < current;
         const now = i === current;

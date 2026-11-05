@@ -97,7 +97,10 @@ export interface EventItem {
 
 export interface StatusRequest {
   requestId: string;
-  state: "OPEN" | "APPROVED" | "REJECTED";
+  state: "AWAITING_CLIENT" | "OPEN" | "APPROVED" | "REJECTED" | "DECLINED_BY_CLIENT";
+  clientConsent?: "YES" | "NO";
+  consentAt?: string;
+  consentComment?: string;
   diagnosis: string;
   faultyModules?: number[];
   warrantyUntil?: string;
@@ -159,10 +162,12 @@ export interface PassportView {
     lastRequest?: StatusRequest | null;
     transfer?: Transfer | null;
     decision?: Decision | null;
+    clientConsent?: { clientLinked: boolean; requestId?: string; state?: string; clientConsent?: "YES" | "NO"; consentAt?: string; consentComment?: string };
   } | null;
   actions: Action[];
   events: EventItem[] | null;
   qr: { url?: string; issuedAt?: string } | null;
+  editableStatic?: { key: string; attr: string; label: string; kind: string; value: unknown }[];
   warranty?: { until: string; covered: boolean };
   accidentReports?: { reportId: string; description: string; declaredAt: string; occurredAt?: string }[];
 }

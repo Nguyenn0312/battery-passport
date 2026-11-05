@@ -7,7 +7,7 @@ ESILV x Capgemini Engineering hackathon, problematic 02. A web application that 
 | Garage | Tablet | Scans the QR code, reads BMS data and the internal resistance of each module, records its own measurements, requests Original to Waste, confirms safe removal |
 | Battery Passport owner (manufacturer) | Desktop | Issues QR labels (one PNG or an A4 sheet of all labels), reviews the diagnosis, approves or rejects Waste, sends the battery to a sorting centre, sees the decision |
 | Sorting centre | Mobile | Confirms reception (Waste status and hash chain checked), inspects the 5 modules, gets a weighted Reuse, Remanufacture, Repurpose or Recycle recommendation, records the decision |
-| Client (car owner) | Mobile | Read-only view of their own battery: health, warranty, status, notifications; declares an accident |
+| Client (car owner) | Mobile | Sees health, warranty and status of their own battery, declares an accident, and answers the garage: may the battery go to waste (NEW-05)? |
 
 Scope follows `App_System_Design_Update.pdf`: the brief's mandatory flow plus Challenge 3, with one shared security layer (login, role filtering, status rules, notifications, hash-chained event log). Challenges 1, 2, 4 and 6 are out of scope.
 
@@ -80,7 +80,7 @@ Every account uses the password `demo1234`. The login page lists them and fills 
 3. **Role scope.** Garage Martin opens BP-0001 and sees the five modules (M3 at 155% of the limit); opening BP-0004 (at another garage) shows only public data.
 4. **Client.** client1 sees health, warranty and status of BP-0001 and declares an accident: the garage is notified.
 5. **Measurements.** The garage types the measured resistance of each module (for example `0.0226, 0.0235, 0.0581, 0.023, 0.022`) and saves. The BMS values stay, the history shows both sources with author and time.
-6. **Status change.** The garage sends "Request Waste status". The owner gets the request, the client gets the diagnosis and the warranty coverage. The owner approves: status Waste, garage and client notified.
+6. **Client consent and status change.** The garage clicks "Ask the client and the owner". client1 gets the diagnosis and the warranty coverage and answers "Yes, it can go to waste" ("No" keeps the battery in service, see BP-0004 with client2). Only then does the owner see the request and approve it: status Waste, garage and client notified.
 7. **Removal and transfer.** The garage confirms safe removal (dismantling #36 and safety #39 links). The owner sends the battery to ReVolt Sorting Centre.
 8. **Reception and decision.** On a phone, the sorting centre confirms reception (Waste and hash chain checked), inspects the 5 modules (M3 minor overheating marks) and gets **Remanufacture via MD-005**. Open BP-0011 and switch the weights to the safety-first profile: the recommendation turns to Recycle.
 9. **Integrity.** In Neo4j Browser run `MATCH (e:Event {chainId:'BP-0002', seq:3}) SET e.data = '{}'`, then "Verify the chain" on BP-0002 (owner, Event log tab): event 3 is reported as the first broken one.
@@ -106,7 +106,9 @@ Four rules from the design are enforced in code:
 
 ### Role filtering from the access matrix
 
-`data/access_matrix.csv` is the "Access matrix" tab of the team workbook. It is the single configuration table: an attribute is returned when its regulation level is Public, or when the user's role has "Reading = Yes" and the battery is in the user's scope (owner: batteries it builds; garage: batteries located at it; sorting centre: batteries held or sent to it; client: batteries linked by `OWNS`). Measurements are accepted only for attributes where the role has "Editing = Yes" (garage: #53, #57, #75, #93; sorting centre: #53, #57, #63, #75).
+`data/access_matrix.csv` is the "Access matrix" tab of the team workbook. It is the single configuration table: an attribute is returned when its regulation level is Public, or when the user's role has "Reading = Yes" and the battery is in the user's scope (owner: batteries it builds; garage: batteries located at it; sorting centre: batteries held or sent to it; client: batteries linked by `OWNS`). Measurements are accepted only for attributes where the role has "Editing = Yes" (garage: #53, #57, #75, #93; sorting centre: #53, #57, #63, #75). The owner's "Edit static data" lists every static attribute with Editing = Yes except #1 (the QR links depend on it) and #11 (changed only through the workflow). NEW-05 (the car owner's decision) is edited by the client only, read by the garage and checked by the sorting centre at reception. `backend/tests/test_access_matrix.py` checks every Reading and Editing cell against the API.
+
+Note: the Excel file in `data/source/` still lists all NEW-05 rows under "Sorting center"; `data/access_matrix.csv` holds the corrected rows (Garage R V T, Car owner R V E T, Sorting center R V). Save the corrected workbook there before running `scripts/prepare_dataset.py` again, otherwise the script brings the old rows back.
 
 ### Status rules
 
@@ -115,10 +117,11 @@ Four rules from the design are enforced in code:
 | Original | Declare an accident | Client | battery linked by `OWNS` |
 | Original | Record a measurement | Garage | battery at their garage |
 | Original | Request Waste | Garage | at their garage, at least one garage measurement, no open request |
-| Awaiting approval | Approve / reject | Passport owner | request still open; reject needs a reason |
+| Awaiting client | Consent yes / no (NEW-05) | Client | battery linked by `OWNS`; "no" keeps the battery in service (Original) |
+| Awaiting approval | Approve / reject | Passport owner | the client said yes (or no client is linked); reject needs a reason |
 | Waste | Confirm removal | Garage | battery at their garage |
 | Waste, removed | Send to a sorting centre | Passport owner | target is a sorting centre |
-| In transfer | Receive | Sorting centre named on the transfer | status Waste, hash chain valid |
+| In transfer | Receive | Sorting centre named on the transfer | status Waste, Waste validated by the car owner, hash chain valid |
 | Received | Inspect, measure, decide | Sorting centre holding the battery | decision needs all 5 modules inspected |
 
 Errors: 401 not logged in, 403 wrong role or battery outside scope, 409 step not valid now, 422 invalid input.
@@ -194,8 +197,9 @@ pytest -q
 
 ## Assumptions and limits
 
-1. The client's access to dynamic data relies on Art. 77(2) of Regulation 2023/1542; the implementing act is not adopted yet, so this is a PoC assumption.
-2. Client data is minimal (GDPR): a test account and the `OWNS` link, no name, address or vehicle data.
-3. After a Recycle decision the status stays Waste. Reuse, Repurpose or Remanufacture would need a new passport (Art. 77(7)), which belongs to Challenge 6: the decision is recorded, no new passport is created.
-4. Not built on purpose: per-organisation signatures, key management, external hash anchoring, MFA, rate limiting, blockchain.
-5. Demo passwords and the default `JWT_SECRET` are for the PoC only.
+1. The client consent step (NEW-05) is stored as a `ClientConsent` node linked to the `StatusChangeRequest` (the matrix suggests `RecyclingDecision`, which only exists later, at the sorting centre). A battery with no linked client goes straight to the owner.
+2. The client's access to dynamic data relies on Art. 77(2) of Regulation 2023/1542; the implementing act is not adopted yet, so this is a PoC assumption.
+3. Client data is minimal (GDPR): a test account and the `OWNS` link, no name, address or vehicle data.
+4. After the decision the status stays Waste, although the matrix lets the sorting centre edit #11. Reuse, Repurpose or Remanufacture would need a new passport (Art. 77(7)), which belongs to Challenge 6: the decision is recorded, no new passport is created.
+5. Not built on purpose: per-organisation signatures, key management, external hash anchoring, MFA, rate limiting, blockchain.
+6. Demo passwords and the default `JWT_SECRET` are for the PoC only.

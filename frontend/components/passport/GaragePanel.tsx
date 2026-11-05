@@ -123,17 +123,24 @@ export function GaragePanel({ view, onChange }: { view: PassportView; onChange: 
 
       {view.status === "Original" && request && (
         <Panel>
-          <PanelHead title="Report the fault to the passport owner" hint="Asks the manufacturer to change the status from Original to Waste. The client receives your diagnosis and the warranty coverage." />
+          <PanelHead title="Ask to put the battery to waste" hint="The client answers first with your diagnosis and the warranty coverage; if they agree, the passport owner approves Original to Waste." />
           {wf?.openRequest ? (
             <div className="space-y-2 p-5 text-sm">
-              <Badge tone="warn">Waiting for the owner</Badge>
+              {wf.openRequest.state === "AWAITING_CLIENT" ? <Badge tone="warn">Waiting for the client&apos;s answer</Badge>
+                : <Badge tone="warn">Client agreed{wf.openRequest.consentAt ? ` on ${fmtDate(wf.openRequest.consentAt)}` : ""}, waiting for the owner</Badge>}
               <p>{wf.openRequest.diagnosis}</p>
+              {wf.openRequest.consentComment && <p className="text-muted">Client comment: {wf.openRequest.consentComment}</p>}
               <p className="text-muted">Sent {fmtDate(wf.openRequest.createdAt)}</p>
             </div>
           ) : (
             <div className="space-y-3 p-5">
               {wf?.lastRequest?.state === "REJECTED" && (
-                <p className="rounded-lg bg-warn-tint px-3 py-2 text-sm text-warn">Last request rejected: {wf.lastRequest.decisionReason}</p>
+                <p className="rounded-lg bg-warn-tint px-3 py-2 text-sm text-warn">Last request rejected by the owner: {wf.lastRequest.decisionReason}</p>
+              )}
+              {wf?.lastRequest?.state === "DECLINED_BY_CLIENT" && (
+                <p className="rounded-lg bg-warn-tint px-3 py-2 text-sm text-warn">
+                  The client kept the battery on {fmtDate(wf.lastRequest.consentAt)}{wf.lastRequest.consentComment ? `: ${wf.lastRequest.consentComment}` : "."} You can ask again at the next visit.
+                </p>
               )}
               <div>
                 <Label htmlFor="diag">Diagnosis</Label>
@@ -141,7 +148,7 @@ export function GaragePanel({ view, onChange }: { view: PassportView; onChange: 
               </div>
               {!request.allowed && <p className="text-sm text-muted first-letter:uppercase">{request.reason}</p>}
               <Button onClick={sendRequest} busy={pending === "request"} disabled={!request.allowed || (diagnosis || suggested).length < 5}>
-                Request Waste status
+                Ask the client and the owner
               </Button>
             </div>
           )}

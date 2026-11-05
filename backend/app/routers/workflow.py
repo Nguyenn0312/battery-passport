@@ -132,8 +132,10 @@ def request_waste(bpid: str, body: StatusRequestIn, user: CurrentUser = Depends(
     raw = load_raw(bpid)
     warranty = raw["dd"].get("warranty")
     covered = bool(warranty) and str(warranty) >= date.today().isoformat()[:7]
+    # NEW-05: when the battery belongs to a client, the client answers before the owner sees the request
+    first = "AWAITING_CLIENT" if ctx.client_ids else "OPEN"
     req = clean({"requestId": _short("SCR"), "batteryPassportId": bpid, "fromStatus": "Original", "toStatus": "Waste",
-                 "state": "OPEN", "diagnosis": body.diagnosis, "faultyModules": body.faultyModules or None,
+                 "state": first, "diagnosis": body.diagnosis, "faultyModules": body.faultyModules or None,
                  "warrantyUntil": warranty, "warrantyCovered": covered, "createdAt": now_iso(),
                  "requestedBy": user.userId, "requestedByName": user.displayName, "garageName": user.orgName})
 
@@ -143,12 +145,15 @@ def request_waste(bpid: str, body: StatusRequestIn, user: CurrentUser = Depends(
                b=bpid, u=user.userId, p=req)
         append_event(tx, "STATUS_CHANGE_REQUESTED", actor(user),
                      {"requestId": req["requestId"], "fromStatus": "Original", "requestedStatus": "Waste",
-                      "faultyModules": body.faultyModules}, battery=bpid)
-        notify_org(tx, ctx.owner_org_id, "STATUS_REQUEST", f"{user.orgName} requests Waste for {bpid}",
-                   body.diagnosis, bpid, f"/p/{bpid}")
-        notify_users(tx, ctx.client_ids, "DIAGNOSIS", f"Diagnosis for your battery {bpid}",
-                     f"{body.diagnosis} Warranty: {'covered until ' + str(warranty) if covered else 'expired'}.",
-                     bpid, f"/p/{bpid}")
+                      "faultyModules": body.faultyModules, "waitingFor": "client" if ctx.client_ids else "owner"},
+                     battery=bpid)
+        if ctx.client_ids:
+            notify_users(tx, ctx.client_ids, "CONSENT_REQUEST", f"{user.orgName} asks: put your battery {bpid} to waste?",
+                         f"{body.diagnosis} Warranty: {'covered until ' + str(warranty) if covered else 'expired'}. "
+                         "Answer yes or no on the battery page.", bpid, f"/p/{bpid}")
+        else:
+            notify_org(tx, ctx.owner_org_id, "STATUS_REQUEST", f"{user.orgName} requests Waste for {bpid}",
+                       f"{body.diagnosis} (no client linked to this battery)", bpid, f"/p/{bpid}")
     get_graph().write(work)
     return req
 
@@ -171,6 +176,45 @@ def _request(rid: str) -> dict:
     if not rows:
         raise HTTPException(404, "Request not found")
     return rows[0]["r"]
+
+
+class ConsentIn(BaseModel):
+    accept: bool
+    comment: str = Field("", max_length=2000)
+
+
+@router.post("/status-requests/{rid}/consent")
+def client_consent(rid: str, body: ConsentIn, user: CurrentUser = Depends(require_role("client"))):
+    """NEW-05: the car owner decides first whether the battery goes to waste."""
+    req = _request(rid)
+    bpid = req["batteryPassportId"]
+    ctx = load_context(bpid)
+    enforce(ctx, user, "client_consent")
+    if (ctx.open_request or {}).get("requestId") != rid:
+        raise HTTPException(409, "This request is not waiting for your answer")
+    answer = "YES" if body.accept else "NO"
+    consent = clean({"consentId": _short("CNS"), "requestId": rid, "batteryPassportId": bpid, "decision": answer,
+                     "comment": body.comment.strip() or None, "answeredAt": now_iso()})
+
+    def work(tx):
+        tx.run("""MATCH (r:StatusChangeRequest {requestId: $r}) MATCH (u:User {userId: $u})
+                  CREATE (c:ClientConsent) SET c = $p CREATE (c)-[:FOR]->(r) CREATE (c)-[:GIVEN_BY]->(u)
+                  SET r.state = $state, r.clientConsent = $a, r.consentAt = $t, r.consentComment = $cm""",
+               r=rid, u=user.userId, p=consent, state="OPEN" if body.accept else "DECLINED_BY_CLIENT",
+               a=answer, t=consent["answeredAt"], cm=consent.get("comment", ""))
+        append_event(tx, "CLIENT_CONSENT_GIVEN" if body.accept else "CLIENT_CONSENT_REFUSED", actor(user),
+                     {"requestId": rid, "decision": answer}, battery=bpid, subject=("ClientConsent", consent))
+        extra = f" Comment: {consent['comment']}" if consent.get("comment") else ""
+        if body.accept:
+            notify_org(tx, ctx.location_org_id, "CONSENT_YES", f"The client agrees: {bpid} may go to waste",
+                       "The request now waits for the passport owner." + extra, bpid, f"/p/{bpid}")
+            notify_org(tx, ctx.owner_org_id, "STATUS_REQUEST", f"{req.get('garageName', 'The garage')} requests Waste for {bpid}",
+                       f"{req.get('diagnosis', '')} The client agreed on {consent['answeredAt'][:10]}.", bpid, f"/p/{bpid}")
+        else:
+            notify_org(tx, ctx.location_org_id, "CONSENT_NO", f"The client keeps {bpid}",
+                       "The client refused to put the battery to waste. It stays in service." + extra, bpid, f"/p/{bpid}")
+    get_graph().write(work)
+    return _request(rid)
 
 
 @router.post("/status-requests/{rid}/approve")

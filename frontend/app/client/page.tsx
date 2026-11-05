@@ -15,6 +15,12 @@ export default function ClientHome() {
     <AppShell requireRole="client">
       <div className="mx-auto max-w-xl space-y-5">
         <h1 className="cond text-5xl font-extrabold leading-none">My battery</h1>
+        {(mine || []).filter((v) => v.stage?.code === "AWAITING_CLIENT").map((v) => (
+          <Link key={`ask-${v.batteryPassportId}`} href={`/p/${v.batteryPassportId}`}
+            className="block rounded-xl border-2 border-warn bg-warn-tint p-4 font-semibold text-ink">
+            Your garage needs your answer about {v.batteryPassportId}. Open it to say yes or no.
+          </Link>
+        ))}
         {!mine ? <Spinner /> : mine.length === 0 ? <Panel><Empty title="No battery linked to your account" /></Panel> : mine.map((v) => (
           <div key={v.batteryPassportId} className="space-y-3">
             <Link href={`/p/${v.batteryPassportId}`} className="flex items-end justify-between rounded-xl border border-line bg-white p-5 hover:border-ink/40">

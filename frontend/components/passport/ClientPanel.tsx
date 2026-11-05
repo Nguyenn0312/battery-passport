@@ -11,6 +11,7 @@ import { num } from "./common";
 
 const PLAIN: Record<string, string> = {
   IN_SERVICE: "Your battery is in service.",
+  AWAITING_CLIENT: "The garage found a fault and needs your answer.",
   AWAITING_OWNER: "The garage reported a fault. The manufacturer is checking the diagnosis.",
   WASTE: "The manufacturer confirmed the battery is out of order. The garage will remove it.",
   REMOVED: "The battery has been removed from your car.",
@@ -45,7 +46,13 @@ export function ClientPanel({ view, onChange }: { view: PassportView; onChange: 
   const [date, setDate] = useState("");
   const [sent, setSent] = useState(false);
   const accident = view.actions.find((a) => a.action === "declare_accident");
+  const consentAct = view.actions.find((a) => a.action === "client_consent");
   const last = view.workflow?.lastRequest;
+  const [comment, setComment] = useState("");
+  const answer = (accept: boolean) => run(accept ? "yes" : "no", async () => {
+    await api(`/status-requests/${last!.requestId}/consent`, { method: "POST", json: { accept, comment } });
+    setComment(""); onChange();
+  });
 
   const declare = () => run("acc", async () => {
     await api(`/batteries/${encodeURIComponent(view.batteryPassportId)}/accident-reports`, {
@@ -55,12 +62,36 @@ export function ClientPanel({ view, onChange }: { view: PassportView; onChange: 
 
   return (
     <div className="space-y-5">
+      {consentAct?.allowed && last && (
+        <Panel className="border-2 border-warn">
+          <PanelHead title={`${last.garageName || "Your garage"} asks to put the battery to waste`}
+            hint="You decide first. If you say no, you keep the battery and come back at the next problem." />
+          <div className="space-y-3 p-5">
+            <p className="text-[15px]">{last.diagnosis}</p>
+            <div className="flex flex-wrap gap-2">
+              {(last.faultyModules || []).map((m) => <Badge key={m} tone="bad">Module {m} faulty</Badge>)}
+              <Badge tone={last.warrantyCovered ? "good" : "muted"}>{last.warrantyCovered ? `Under warranty until ${fmtDate(last.warrantyUntil, false)}` : "Warranty expired"}</Badge>
+            </div>
+            <div>
+              <Label htmlFor="cmt">Comment for the garage (optional)</Label>
+              <Input id="cmt" value={comment} onChange={(e) => setComment(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button size="lg" onClick={() => answer(true)} busy={pending === "yes"}>Yes, it can go to waste</Button>
+              <Button size="lg" variant="secondary" onClick={() => answer(false)} busy={pending === "no"}>No, I keep my battery</Button>
+            </div>
+          </div>
+        </Panel>
+      )}
       <Panel>
         <PanelHead title="Status" />
         <div className="space-y-2 p-5 text-[15px]">
           <p className="font-semibold">{PLAIN[view.stage?.code || "IN_SERVICE"]}</p>
           {last && last.diagnosis && <p className="text-sm text-muted">Garage diagnosis: {last.diagnosis}</p>}
-          <p className="text-sm text-muted">You are kept informed, but the status and the end-of-life decision belong to the manufacturer and the sorting centre.</p>
+          {last?.clientConsent && (
+            <p className="text-sm text-muted">Your answer on {fmtDate(last.consentAt)}: <strong className="text-ink">{last.clientConsent === "YES" ? "yes, it can go to waste" : "no, I keep it"}</strong>.</p>
+          )}
+          <p className="text-sm text-muted">You decide whether the battery may go to waste when the garage asks. After that, the status change belongs to the manufacturer and the end-of-life decision to the sorting centre.</p>
         </div>
       </Panel>
       {accident && view.status === "Original" && (

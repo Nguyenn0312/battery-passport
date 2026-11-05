@@ -132,16 +132,47 @@ def test_6_status_change(client):
                           "faultyModules": [3]})
     assert r.status_code == 200, r.text
     rid = r.json()["requestId"]
+    assert r.json()["state"] == "AWAITING_CLIENT"
     assert client.post("/batteries/BP-0001/status-requests", headers=g,
                        json={"diagnosis": "duplicate request"}).status_code == 409
+    # step 4 of the lifecycle (NEW-05): the client answers before the owner may decide
+    assert any(n["type"] == "CONSENT_REQUEST" for n in notes(client, c))
+    assert not any(n["type"] == "STATUS_REQUEST" for n in notes(client, o))
+    assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 409
+    assert client.post(f"/status-requests/{rid}/consent", headers=g, json={"accept": True}).status_code == 403
+    c2 = login(client, "client2@example.com")
+    assert client.post(f"/status-requests/{rid}/consent", headers=c2, json={"accept": True}).status_code == 403
+    r = client.post(f"/status-requests/{rid}/consent", headers=c, json={"accept": True, "comment": "OK for me"})
+    assert r.status_code == 200 and r.json()["state"] == "OPEN" and r.json()["clientConsent"] == "YES"
+    assert client.post(f"/status-requests/{rid}/consent", headers=c, json={"accept": False}).status_code == 409
+    assert any(n["type"] == "CONSENT_YES" for n in notes(client, g))
     assert any(n["type"] == "STATUS_REQUEST" for n in notes(client, o))
-    assert any(n["type"] == "DIAGNOSIS" for n in notes(client, c))
     assert client.post(f"/status-requests/{rid}/approve", headers=g).status_code == 403
     assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 200
     assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 409
     assert client.get("/p/BP-0001", headers=o).json()["status"] == "Waste"
     assert any(n["type"] == "STATUS_WASTE" for n in notes(client, g))
     assert any(n["type"] == "STATUS_WASTE" for n in notes(client, c))
+
+
+def test_6b_client_refuses(client):
+    """The other branch of step 4: 'no' keeps the battery in service, the garage may ask again later."""
+    g2 = login(client, "garage@rivedroite.example")
+    c2 = login(client, "client2@example.com")
+    o = login(client, "owner@voltara.example")
+    assert client.post("/batteries/BP-0004/measurements", headers=g2,
+                       json={"items": [{"attribute": "soce", "value": 94}]}).status_code == 200
+    rid = client.post("/batteries/BP-0004/status-requests", headers=g2,
+                      json={"diagnosis": "Possible cell imbalance, replacement advised."}).json()["requestId"]
+    r = client.post(f"/status-requests/{rid}/consent", headers=c2, json={"accept": False, "comment": "I keep it"})
+    assert r.json()["state"] == "DECLINED_BY_CLIENT"
+    v = client.get("/p/BP-0004", headers=o).json()
+    assert v["status"] == "Original" and v["stage"]["code"] == "IN_SERVICE"
+    assert client.post(f"/status-requests/{rid}/approve", headers=o).status_code == 409
+    assert any(n["type"] == "CONSENT_NO" for n in notes(client, g2))
+    # the client keeps the battery and comes back at the next problem
+    assert client.post("/batteries/BP-0004/status-requests", headers=g2,
+                       json={"diagnosis": "Second visit: module 2 failed."}).status_code == 200
 
 
 def test_7_transfer_and_reception(client):
@@ -157,6 +188,8 @@ def test_7_transfer_and_reception(client):
     assert tr.status_code == 200
     tid = tr.json()["transferId"]
     assert any(n["type"] == "TRANSFER" for n in notes(client, s))
+    incoming = client.get("/p/BP-0001", headers=s).json()["workflow"]["clientConsent"]
+    assert incoming["clientConsent"] == "YES" and incoming["clientLinked"]
     assert client.post(f"/transfers/{tid}/receive", headers=s2).status_code == 409
     r = client.post(f"/transfers/{tid}/receive", headers=s)
     assert r.status_code == 200, r.text

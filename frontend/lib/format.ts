@@ -50,6 +50,8 @@ export const EVENT_LABEL: Record<string, string> = {
   ACCIDENT_DECLARED: "Accident declared",
   MEASUREMENT_RECORDED: "Measurement recorded",
   STATUS_CHANGE_REQUESTED: "Waste requested by the garage",
+  CLIENT_CONSENT_GIVEN: "Client agreed to Waste",
+  CLIENT_CONSENT_REFUSED: "Client kept the battery",
   STATUS_CHANGE_APPROVED: "Status changed to Waste",
   STATUS_CHANGE_REJECTED: "Waste request rejected",
   BATTERY_REMOVED: "Battery removed",

@@ -29,6 +29,15 @@ export function ReceptionPanel({ view, onChange }: { view: PassportView; onChang
       <div className="space-y-3 p-5">
         <ul className="space-y-1.5 text-sm">
           <li className="flex items-center gap-2">{waste ? <Check className="h-4 w-4 text-good" /> : <X className="h-4 w-4 text-bad" />} Passport status is <strong>{view.status}</strong></li>
+          {view.workflow?.clientConsent && (
+            <li className="flex items-center gap-2">
+              {!view.workflow.clientConsent.clientLinked || view.workflow.clientConsent.clientConsent === "YES"
+                ? <Check className="h-4 w-4 text-good" /> : <X className="h-4 w-4 text-bad" />}
+              {!view.workflow.clientConsent.clientLinked ? "No car owner linked to this battery"
+                : view.workflow.clientConsent.clientConsent === "YES" ? `Waste validated by the car owner on ${fmtDate(view.workflow.clientConsent.consentAt, false)}`
+                : "Waste not validated by the car owner"}
+            </li>
+          )}
           <li className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-cell" /> The hash chain is recomputed when you confirm</li>
         </ul>
         <ErrorNote>{error}</ErrorNote>

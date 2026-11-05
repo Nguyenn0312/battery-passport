@@ -22,6 +22,7 @@ class BatteryContext:
     client_ids: list[str] = field(default_factory=list)
     open_request: Optional[dict] = None
     last_request: Optional[dict] = None
+    approved_request: Optional[dict] = None
     transfer: Optional[dict] = None  # latest transfer order with fromOrgId / toOrgId
     removed: bool = False
     garage_measurements: int = 0
@@ -34,7 +35,9 @@ class BatteryContext:
     @property
     def stage(self) -> str:
         if self.status != "Waste":
-            return "AWAITING_OWNER" if self.open_request else "IN_SERVICE"
+            if self.open_request:
+                return "AWAITING_CLIENT" if self.open_request.get("state") == "AWAITING_CLIENT" else "AWAITING_OWNER"
+            return "IN_SERVICE"
         if self.decision:
             return "DECIDED"
         if self.location_org_type == "SORTING_CENTRE":
@@ -61,7 +64,7 @@ class BatteryContext:
 
 
 STAGE_LABEL = {
-    "IN_SERVICE": "In service", "AWAITING_OWNER": "Awaiting owner approval", "WASTE": "Waste, awaiting removal",
+    "IN_SERVICE": "In service", "AWAITING_CLIENT": "Awaiting client consent", "AWAITING_OWNER": "Awaiting owner approval", "WASTE": "Waste, awaiting removal",
     "REMOVED": "Removed, awaiting transfer", "IN_TRANSFER": "In transfer", "AT_CENTRE": "At sorting centre",
     "DECIDED": "Decision recorded",
 }
@@ -96,7 +99,9 @@ def load_context(bpid: str) -> BatteryContext:
         "MATCH (r:StatusChangeRequest)-[:FOR]->(:BatteryInstance {batteryPassportId: $b}) RETURN properties(r) AS r", b=bpid)]
     reqs.sort(key=lambda x: x.get("createdAt", ""))
     ctx.last_request = reqs[-1] if reqs else None
-    ctx.open_request = next((x for x in reqs if x.get("state") == "OPEN"), None)
+    # a request is pending while the client (NEW-05) or the owner still has to answer
+    ctx.open_request = next((x for x in reqs if x.get("state") in ("AWAITING_CLIENT", "OPEN")), None)
+    ctx.approved_request = next((x for x in reversed(reqs) if x.get("state") == "APPROVED"), None)
     trs = g.read(
         """
         MATCH (t:TransferOrder)-[:FOR]->(:BatteryInstance {batteryPassportId: $b})
@@ -167,6 +172,16 @@ def load_raw(bpid: str) -> dict[str, dict]:
     for r in sorted((x["r"] for x in revs), key=lambda x: x.get("revisedAt", "")):
         raw["revisions"][r["field"]] = r
     return raw
+
+
+def current(raw: dict, key: str):
+    """Value of a passport field: the latest owner revision (StaticRevision) wins over the dump."""
+    from .dictionary import FIELD_BY_KEY
+    rev = raw.get("revisions", {}).get(key)
+    if rev:
+        return rev.get("value")
+    f = FIELD_BY_KEY[key]
+    return raw.get(f.node, {}).get(f.prop)
 
 
 def measurements(bpid: str) -> list[dict[str, Any]]:

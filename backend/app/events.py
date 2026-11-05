@@ -20,7 +20,8 @@ from .db import Tx, clean
 ZERO = "0" * 64
 SYSTEM_CHAIN = "SYSTEM"
 DIGESTED = {"Measurement": "measurementId", "Inspection": "inspectionId", "AccidentReport": "reportId",
-            "RecyclingDecision": "decisionId", "StaticRevision": "revisionId"}
+            "RecyclingDecision": "decisionId", "StaticRevision": "revisionId",
+            "ClientConsent": "consentId"}
 
 
 def now_iso() -> str:

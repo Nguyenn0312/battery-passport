@@ -4,10 +4,11 @@
   Original           Declare an accident       Client         battery linked by OWNS
   Original           Record a measurement      Garage         battery at their garage
   Original           Request move to Waste     Garage         at their garage, >= 1 garage measurement, no open request
-  Awaiting approval  Approve / Reject          Passport owner request still open (reject needs a reason)
+  Awaiting client    Consent yes / no (NEW-05) Client         battery linked by OWNS; "no" keeps the battery in service
+  Awaiting approval  Approve / Reject          Passport owner the client said yes (reject needs a reason)
   Waste              Confirm removal           Garage         battery at their garage
   Waste, removed     Send to sorting centre    Passport owner target is a sorting centre
-  In transfer        Receive                   Sorting centre named on the transfer, status Waste, hash chain valid
+  In transfer        Receive                   Sorting centre named on the transfer, status Waste, client consent, hash chain valid
   Received           Inspect, measure, decide  Sorting centre holding the battery
 
 403 = wrong role or battery outside the user's scope, 409 = step not valid in the current state.
@@ -18,6 +19,7 @@ from typing import Callable, Optional
 
 from fastapi import HTTPException
 
+from . import access
 from .repo import BatteryContext
 
 Check = Callable[[BatteryContext, object], Optional[str]]  # returns a reason when NOT allowed
@@ -37,6 +39,21 @@ def _all(*checks: Check) -> Check:
     return run
 
 
+def _owner_turn(c: BatteryContext) -> Optional[str]:
+    if not c.open_request:
+        return "no open request"
+    if c.open_request.get("state") == "AWAITING_CLIENT":
+        return "waiting for the client's consent"
+    return None
+
+
+def _consent_ok(c: BatteryContext) -> bool:
+    """NEW-05: a battery that belongs to a client goes to waste only with that client's yes."""
+    if not c.client_ids:
+        return True
+    return (c.approved_request or {}).get("clientConsent") == "YES"
+
+
 RULES: dict[str, dict] = {
     "declare_accident": {"label": "Declare an accident", "roles": ("client",), "check": _status("Original")},
     "issue_qr": {"label": "Issue QR code", "roles": ("owner",), "check": lambda c, u: None},
@@ -53,10 +70,13 @@ RULES: dict[str, dict] = {
                       lambda c, u: "a request is already waiting for the owner" if c.open_request else None,
                       lambda c, u: None if c.garage_measurements > 0 else "record at least one garage measurement first"),
     },
-    "approve_request": {"label": "Approve Waste", "roles": ("owner",),
-                        "check": lambda c, u: None if c.open_request else "no open request"},
-    "reject_request": {"label": "Reject request", "roles": ("owner",),
-                       "check": lambda c, u: None if c.open_request else "no open request"},
+    "client_consent": {
+        "label": "Answer the garage (NEW-05)", "roles": ("client",),
+        "check": _all(lambda c, u: None if access.can_edit("client", "NEW-05") else "the access matrix does not let the client edit NEW-05",
+                      lambda c, u: None if (c.open_request or {}).get("state") == "AWAITING_CLIENT" else "no question waiting for you"),
+    },
+    "approve_request": {"label": "Approve Waste", "roles": ("owner",), "check": lambda c, u: _owner_turn(c)},
+    "reject_request": {"label": "Reject request", "roles": ("owner",), "check": lambda c, u: _owner_turn(c)},
     "confirm_removal": {
         "label": "Confirm safe removal", "roles": ("garage",),
         "check": _all(_status("Waste"), lambda c, u: "removal already confirmed" if c.removed else None),
@@ -72,7 +92,8 @@ RULES: dict[str, dict] = {
         "label": "Confirm reception", "roles": ("sorting",),
         "check": _all(lambda c, u: None if (c.transfer or {}).get("state") == "IN_TRANSFER" else "no transfer in progress",
                       lambda c, u: None if (c.transfer or {}).get("toOrgId") == u.orgId else "transfer is addressed to another centre",
-                      _status("Waste")),
+                      _status("Waste"),
+                      lambda c, u: None if _consent_ok(c) else "the car owner did not validate the Waste status (NEW-05)"),
     },
     "inspect": {
         "label": "Inspect modules", "roles": ("sorting",),

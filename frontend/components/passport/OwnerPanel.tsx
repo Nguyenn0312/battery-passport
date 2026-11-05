@@ -7,18 +7,7 @@ import { useAction, useApi } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
 import type { PassportView } from "@/lib/types";
 import { Badge, Button, Dialog, ErrorNote, Input, Label, Panel, PanelHead, Select, Textarea } from "../ui";
-import { getField } from "./common";
 
-const EDITABLE: { key: string; label: string }[] = [
-  { key: "warrantyUntil", label: "Warranty until (#8)" },
-  { key: "putIntoServiceDate", label: "Putting into service (#7)" },
-  { key: "carbonFootprintClass", label: "Carbon footprint class (#24)" },
-  { key: "dismantlingInfo", label: "Dismantling manual (#36)" },
-  { key: "partNumbers", label: "Part numbers (#37)" },
-  { key: "sparePartsSource", label: "Sources of spare parts (#38)" },
-  { key: "safetyMeasures", label: "Safety measures (#39)" },
-  { key: "hazardousSubstances", label: "Hazardous substances (#34)" },
-];
 
 export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: () => void }) {
   const bpid = view.batteryPassportId;
@@ -29,7 +18,8 @@ export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: (
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [editOpen, setEditOpen] = useState(false);
-  const [editKey, setEditKey] = useState(EDITABLE[0].key);
+  const editable = view.editableStatic || [];
+  const [editKey, setEditKey] = useState(editable[0]?.key || "");
   const [editValue, setEditValue] = useState("");
   const transferAct = view.actions.find((a) => a.action === "send_transfer");
   const { data: centres } = useApi<{ orgId: string; name: string; city: string }[]>(
@@ -53,13 +43,20 @@ export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: (
 
   return (
     <div className="space-y-5">
-      {req && (
+      {req && req.state === "AWAITING_CLIENT" && (
+        <Panel>
+          <PanelHead title={`${req.garageName || "The garage"} reported a fault`} hint={`Waiting for the client's consent (NEW-05) before you can decide. Reported ${fmtDate(req.createdAt)}.`} />
+          <p className="p-5 text-sm">{req.diagnosis}</p>
+        </Panel>
+      )}
+      {req && req.state === "OPEN" && (
         <Panel className="border-warn">
           <PanelHead title={`${req.garageName || "The garage"} requests Original to Waste`} hint={`Reported by ${req.requestedByName}, ${fmtDate(req.createdAt)}`} />
           <div className="space-y-3 p-5 text-sm">
             <p className="text-[15px]">{req.diagnosis}</p>
             <div className="flex flex-wrap gap-2">
               {(req.faultyModules || []).map((m) => <Badge key={m} tone="bad">Module {m} faulty</Badge>)}
+              {req.clientConsent === "YES" && <Badge tone="good">Client agreed {fmtDate(req.consentAt, false)}</Badge>}
               <Badge tone={req.warrantyCovered ? "good" : "muted"}>{req.warrantyCovered ? `Under warranty until ${req.warrantyUntil}` : "Warranty expired"}</Badge>
             </div>
             <p className="text-muted">Compare the garage measurements with the BMS values in the pack view and the history tab before approving.</p>
@@ -135,9 +132,9 @@ export function OwnerPanel({ view, onChange }: { view: PassportView; onChange: (
           <div>
             <Label htmlFor="ek">Attribute</Label>
             <Select id="ek" value={editKey} onChange={(e) => setEditKey(e.target.value)}>
-              {EDITABLE.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+              {editable.map((f) => <option key={f.key} value={f.key}>{f.label} ({f.attr})</option>)}
             </Select>
-            <p className="mt-1 text-xs text-muted">Current: {String(getField(view, editKey)?.value ?? "not provided")}</p>
+            <p className="mt-1 text-xs text-muted">Current: {String(editable.find((f) => f.key === editKey)?.value ?? "not provided")}. The list comes from the access matrix (owner, Editing = Yes); the passport identifier #1 stays locked.</p>
           </div>
           <div>
             <Label htmlFor="ev">New value</Label>

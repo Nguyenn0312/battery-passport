@@ -113,6 +113,5 @@ MEASURABLE = {
 }
 MODULE_ATTRIBUTES = {"resistanceIncrease"}
 
-# Static data the owner may revise (stored as StaticRevision, the dump is never touched)
-EDITABLE_STATIC = {"warrantyUntil", "carbonFootprintClass", "dismantlingInfo", "partNumbers",
-                   "sparePartsSource", "safetyMeasures", "hazardousSubstances", "putIntoServiceDate"}
+# Static data the owner may revise is derived from the access matrix (view.editable_static);
+# revisions are stored as StaticRevision nodes, the dump is never touched.
