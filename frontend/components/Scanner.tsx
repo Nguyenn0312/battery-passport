@@ -12,34 +12,59 @@ export function Scanner() {
   const [on, setOn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manual, setManual] = useState("");
-  const scanner = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
+  type Reader = { isScanning: boolean; stop: () => Promise<void>; clear: () => void };
+  const scanner = useRef<Reader | null>(null);
+  const handled = useRef(false);
+
+  // html5-qrcode throws synchronously when stop() is called on a reader that is not
+  // scanning (already stopped, or still starting), so every stop goes through here.
+  const safeStop = async () => {
+    const s = scanner.current;
+    scanner.current = null;
+    if (!s) return;
+    try {
+      if (s.isScanning) await s.stop();
+    } catch {
+      /* already stopped */
+    }
+    try {
+      s.clear();
+    } catch {
+      /* element already gone */
+    }
+  };
 
   useEffect(() => {
     if (!on) return;
     let cancelled = false;
+    handled.current = false;
     (async () => {
       try {
         const { Html5Qrcode } = await import("html5-qrcode");
         if (cancelled) return;
-        const s = new Html5Qrcode("qr-reader");
-        scanner.current = s as unknown as { stop: () => Promise<void>; clear: () => void };
+        const s = new Html5Qrcode("qr-reader", { verbose: false });
+        scanner.current = s as unknown as Reader;
         await s.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 240, height: 240 } }, (text) => {
+          if (handled.current) return; // the callback can fire several times before the camera stops
           const bpid = bpidFromScan(text);
-          if (bpid) {
-            s.stop().catch(() => {});
-            router.push(`/p/${encodeURIComponent(bpid)}`);
-          } else {
+          if (!bpid) {
             setError("This QR code is not a battery passport label.");
+            return;
           }
+          handled.current = true;
+          safeStop().finally(() => router.push(`/p/${encodeURIComponent(bpid)}`));
         }, () => {});
+        if (cancelled) safeStop(); // left the page while the camera was starting
       } catch (e) {
-        setError(`Camera unavailable: ${(e as Error).message || e}. Use HTTPS (ngrok) or type the identifier.`);
+        if (cancelled) return;
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(`Camera unavailable: ${msg}. Allow camera access, use the HTTPS link, or type the identifier.`);
         setOn(false);
       }
     })();
     return () => {
       cancelled = true;
-      scanner.current?.stop().catch(() => {});
+      safeStop();
     };
   }, [on, router]);
 
