@@ -102,15 +102,20 @@ def seed(graph=None, do_reset: bool = False) -> dict[str, int]:
         reset(graph)
     constraints(graph)
     batteries = _csv("batteries.csv")
+    # extra In-service batteries for workflow demos (not in the team workbook, so prepare_dataset never overwrites them)
+    if (settings.data_dir / "demo_batteries.csv").exists():
+        batteries += _csv("demo_batteries.csv")
     ids = [b["batteryPassportId"].strip() for b in batteries]
     if any(not i for i in ids) or len(set(ids)) != len(ids):
         raise SystemExit("batteryPassportId must be non-empty and unique: import stopped")
 
     # ---- organisations and users ------------------------------------------------------
+    users = USERS + _client_accounts(batteries)
+
     def orgs_users(tx):
         for o in ORGANIZATIONS:
             tx.run("MERGE (o:Organization {orgId: $id}) SET o += $p", id=o["orgId"], p=o)
-        for u in USERS:
+        for u in users:
             props = {k: v for k, v in u.items() if k != "org"}
             props["passwordHash"] = hash_password(DEMO_PASSWORD)
             tx.run("MERGE (u:User {userId: $id}) SET u += $p", id=u["userId"], p=props)
@@ -131,6 +136,17 @@ def seed(graph=None, do_reset: bool = False) -> dict[str, int]:
     graph.write(lambda tx: _seed_inspections(tx, inspections))
     graph.write(_seed_config)
     return {"batteries": created, "inspections": len(inspections)}
+
+
+def _client_accounts(batteries: list[dict[str, str]]) -> list[dict]:
+    """A test account for every client id used in the CSV files: client-07 -> client7@example.com."""
+    known = {u["userId"] for u in USERS}
+    out = []
+    for cid in sorted({b.get("client", "").strip() for b in batteries} - known - {""}):
+        n = cid.split("-")[-1].lstrip("0") or "0"
+        out.append({"userId": cid, "email": f"client{n}@example.com", "role": "client",
+                    "displayName": f"Client {cid.split('-')[-1]}", "org": None})
+    return out
 
 
 def _seed_battery(tx, r: dict[str, str]) -> None:

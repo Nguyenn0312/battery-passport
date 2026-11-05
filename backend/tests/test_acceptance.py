@@ -69,7 +69,7 @@ def test_2_qr_issuing(client):
     r = client.post("/passports/qr/batch", headers=h)
     assert r.status_code == 200 and r.content[:4] == b"%PDF"
     rows = client.get("/batteries", headers=h).json()
-    assert len(rows) == 12 and all(x["qrIssuedAt"] for x in rows)
+    assert len(rows) == 20 and all(x["qrIssuedAt"] for x in rows)
     ev = client.get("/batteries/BP-0003/events", headers=h).json()
     assert [e["type"] for e in ev].count("QR_ISSUED") == 1
     png = client.get("/passports/BP-0003/qr", headers=h)
@@ -281,3 +281,16 @@ def test_10_missing_voluntary_data(client):
     dropped = [c["key"] for c in r["contributions"] if c["dropped"]]
     assert dropped == ["negativeEvents"] and r["recommendation"] == "Repurpose"
     assert abs(sum(c["effectiveWeight"] for c in r["contributions"]) - 100) < 0.1
+
+
+def test_11_demo_batteries_in_service(client):
+    """BP-0013 to BP-0020: In service at a garage, each with its own client, ready for the full workflow."""
+    o = login(client, "owner@voltara.example")
+    rows = {r["batteryPassportId"]: r for r in client.get("/batteries", headers=o).json()}
+    demo = [f"BP-{i:04d}" for i in range(13, 21)]
+    assert all(rows[b]["status"] == "Original" and rows[b]["stage"] == "IN_SERVICE" for b in demo)
+    assert {rows[b]["locationType"] for b in demo} == {"GARAGE"}
+    c7 = login(client, "client7@example.com")
+    assert [b["batteryPassportId"] for b in client.get("/me/batteries", headers=c7).json()] == ["BP-0017"]
+    for b in demo:
+        assert client.get(f"/batteries/{b}/verify", headers=o).json()["valid"] is True
